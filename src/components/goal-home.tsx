@@ -6,10 +6,10 @@ import { useState } from "react";
 import { GoalDialog } from "./goal-dialog";
 
 const SECTIONS = [
-  { href: "/courses", label: "课程", emoji: "📚" },
-  { href: "/plans", label: "计划", emoji: "🗓️" },
-  { href: "/memory", label: "忆盒", emoji: "🎁" },
-  { href: "/me", label: "我", emoji: "🙂" },
+  { href: "/courses", label: "课程" },
+  { href: "/plans", label: "计划" },
+  { href: "/memory", label: "忆盒" },
+  { href: "/me", label: "我" },
 ] as const;
 
 export function GoalHome({ initialText }: { initialText: string | null }) {
@@ -65,12 +65,9 @@ export function GoalHome({ initialText }: { initialText: string | null }) {
                   <Link
                     key={section.href}
                     href={section.href}
-                    className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-zinc-200 bg-white px-4 py-5 text-sm font-semibold text-zinc-800 shadow-[0_1px_2px_rgba(24,24,27,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:bg-violet-50/70 hover:text-violet-700 hover:shadow-md active:translate-y-0"
+                    className="group flex min-h-20 items-center justify-center rounded-2xl border border-zinc-200 bg-white px-4 py-5 text-center text-base font-semibold tracking-wide text-zinc-800 shadow-[0_1px_2px_rgba(24,24,27,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:bg-violet-50/70 hover:text-violet-700 hover:shadow-md active:translate-y-0 sm:min-h-24 sm:text-lg"
                   >
-                    <span className="text-xl" aria-hidden>
-                      {section.emoji}
-                    </span>
-                    {section.label}
+                    <span className="leading-none">{section.label}</span>
                   </Link>
                 ))}
               </div>
