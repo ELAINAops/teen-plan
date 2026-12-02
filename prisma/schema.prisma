@@ -1,0 +1,53 @@
+// TEEN PLAN 数据模型
+// 文档: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// 一个「计划」，例如「期末冲刺 30 天」「每周三次篮球训练」
+model Plan {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  /// study | sport | hobby | life
+  category    String   @default("study")
+  /// active | done | archived
+  status      String   @default("active")
+  targetDate  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tasks Task[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+/// 计划下的一项可勾选任务
+model Task {
+  id        String    @id @default(cuid())
+  title     String
+  done      Boolean   @default(false)
+  dueDate   DateTime?
+  position  Int       @default(0)
+  planId    String
+  plan      Plan      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([planId])
+}
+
+/// 用户当前「最大的目标」。单例表：id 固定为 "current"，全库只有一行。
+model Goal {
+  id        String   @id @default("current")
+  text      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
