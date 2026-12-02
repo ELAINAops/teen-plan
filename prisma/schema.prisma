@@ -51,3 +51,26 @@ model Goal {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+/// 课程表里的一门课：占用某个星期几的第 startPeriod 到 endPeriod 节
+model Course {
+  id          String   @id @default(cuid())
+  /// 课程名称，例如「高等数学」
+  name        String
+  /// 星期几：1 = 周一 … 7 = 周日
+  weekday     Int
+  /// 起始节次：1–12
+  startPeriod Int
+  /// 结束节次：1–12，且 >= startPeriod
+  endPeriod   Int
+  /// 周数，例如「1-16 周」
+  weeks       String?
+  /// 教室
+  room        String?
+  /// 任课老师
+  teacher     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([weekday, startPeriod])
+}

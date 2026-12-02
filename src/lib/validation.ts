@@ -64,7 +64,27 @@ export const goalInputSchema = z.object({
     .max(140, "目标最多 140 个字"),
 });
 
+/** 课程表里的一节课 */
+export const courseBaseSchema = z.object({
+  name: z.string().trim().min(1, "请输入课程名称").max(40, "课程名称最多 40 字"),
+  weekday: z.coerce.number().int().min(1, "请选择星期").max(7, "请选择星期"),
+  startPeriod: z.coerce.number().int().min(1).max(12),
+  endPeriod: z.coerce.number().int().min(1).max(12),
+  weeks: optionalText(40),
+  room: optionalText(40),
+  teacher: optionalText(40),
+});
+
+export const courseInputSchema = courseBaseSchema.refine(
+  (value) => value.endPeriod >= value.startPeriod,
+  {
+    message: "结束节次要大于等于起始节次",
+    path: ["endPeriod"],
+  },
+);
+
 export type CreatePlanInput = z.infer<typeof createPlanSchema>;
 export type UpdatePlanInput = z.infer<typeof updatePlanSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export type GoalInput = z.infer<typeof goalInputSchema>;
+export type CourseInput = z.infer<typeof courseInputSchema>;

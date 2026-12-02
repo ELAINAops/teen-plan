@@ -55,10 +55,6 @@ export function GoalHome({ initialText }: { initialText: string | null }) {
                 </button>
               </div>
 
-              <p className="mt-4 text-xs text-zinc-400">
-                每次打开首页，它都会出现在这里
-              </p>
-
               {/* 四个入口 */}
               <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
                 {SECTIONS.map((section) => (

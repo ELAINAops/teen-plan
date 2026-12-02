@@ -32,7 +32,11 @@ npm run dev
 > 项目已把两个地址写入 `next.config.ts` 的 `allowedDevOrigins`，两个都能用）。
 
 > 当前首页只有「最大的目标」这一屏：第一次打开是引导动画 + 输入框，保存后目标会一直显示在首页，
-> 右上/下方可以随时「修改目标」。其余页面（计划列表、任务管理等）留给你自己设计。
+> 右上/下方可以随时「修改目标」。下面是课程/计划/忆盒/我四个入口。
+>
+> 「课程」页是一张课程表：点任意空格子添加课程（名称、周数、节次、教室、老师），
+> 点已排好的课可以修改或删除；跨节次的课会合并成一个色块。
+> 节次时间集中在 `src/lib/periods.ts`，改那一个文件表格和弹窗会同时生效。
 
 > 首次 `prisma generate` 需要联网下载引擎；如果报 `ECONNRESET`，重跑一次即可。
 
@@ -54,28 +58,35 @@ npm run dev
 
 ```
 prisma/
-  schema.prisma        # 数据模型：Plan / Task / Goal
+  schema.prisma        # 数据模型：Plan / Task / Goal / Course
   seed.ts              # 示例数据
   migrations/          # 迁移记录（需提交到 git）
 src/
   app/
     layout.tsx         # 最小根布局（可自由改写）
-    page.tsx           # 首页：展示「最大的目标」（无目标时弹出引导）
+    page.tsx           # 首页：展示「最大的目标」+ 四个入口
+    courses/page.tsx   # 课程表页（服务端取课程 → 客户端表格）
+    plans|memory|me/   # 计划 / 忆盒 / 我（占位页，待你设计）
     globals.css        # Tailwind 入口 + 引导动画 keyframes
     api/
       health/route.ts          # GET  健康检查
       goal/route.ts            # GET  读取目标 / PUT 保存 / DELETE 清空
+      courses/route.ts         # GET  课程列表 / POST 新建（冲突返回 409）
+      courses/[id]/route.ts    # GET / PATCH / DELETE 单节课
       plans/route.ts           # GET  列表 / POST 创建
       plans/[id]/route.ts      # GET / PATCH / DELETE
       plans/[id]/tasks/route.ts# GET / POST 任务
       tasks/[id]/route.ts      # PATCH / DELETE 任务
   components/
-    goal-home.tsx      # 首页目标展示 + 触发弹窗（客户端组件）
+    goal-home.tsx      # 首页目标展示 + 四个入口（客户端组件）
     goal-dialog.tsx    # 首次引导 / 修改目标的弹窗与动画
+    timetable.tsx      # 课程表网格：点击格子、跨节次合并
+    course-dialog.tsx  # 添加/编辑课程弹窗
   lib/
     prisma.ts          # PrismaClient 单例
     validation.ts      # Zod 校验规则
     api.ts             # 统一响应与错误处理
+    periods.ts         # 12 节课的时间表 + 星期
     constants.ts       # 分类/状态/进度工具
     format.ts          # 日期格式化
     client.ts          # 前端 fetch 封装（可直接复用）
@@ -97,6 +108,10 @@ src/
 | POST | `/api/plans/:id/tasks` | 追加任务 |
 | PATCH | `/api/tasks/:id` | 勾选完成 / 改标题 / 改日期 |
 | DELETE | `/api/tasks/:id` | 删除任务 |
+| GET | `/api/courses` | 课程列表（按星期、节次排序） |
+| POST | `/api/courses` | 新建课程；与已有课程时间重叠返回 409 |
+| PATCH | `/api/courses/:id` | 修改课程（部分字段） |
+| DELETE | `/api/courses/:id` | 删除课程 |
 
 创建计划示例：
 
@@ -110,6 +125,8 @@ curl -X POST http://localhost:3000/api/plans \
 ## 数据模型
 
 - `Plan`：标题、说明、分类（study/sport/hobby/life）、状态（active/done/archived）、目标日期
+- `Goal`：只有一行（id 固定为 `current`）的「最大目标」文案
+- `Course`：课程名、星期（1-7）、起始/结束节次（1-12）、周数、教室、老师；同一星期内不允许节次重叠
 - `Task`：标题、是否完成、截止日期、排序位置，属于某个 `Plan`（删除计划时级联删除）
 
 SQLite 不支持枚举，分类与状态用字符串存储，由 `src/lib/validation.ts` 的 Zod 枚举约束。
