@@ -34,9 +34,11 @@ npm run dev
 > 当前首页只有「最大的目标」这一屏：第一次打开是引导动画 + 输入框，保存后目标会一直显示在首页，
 > 右上/下方可以随时「修改目标」。下面是课程/计划/忆盒/我四个入口。
 >
-> 「课程」页是一张课程表：点任意空格子添加课程（名称、周数、节次、教室、老师），
+> 「课程」页是一张课程表：点任意空格子添加课程（名称、周数、节次、教室、老师，每门课自动分配一种颜色），
+> 点第一列的节次时间可以用滚轮自定义上下课时间；
 > 点已排好的课可以修改或删除；跨节次的课会合并成一个色块。
-> 节次时间集中在 `src/lib/periods.ts`，改那一个文件表格和弹窗会同时生效。
+> 节次默认时间在 `src/lib/periods.ts`；在页面上改过的存进 `PeriodTime` 表，点弹窗里的「恢复默认」会删掉那行、回到默认值。
+> 表格最后一行的 ＋ 可以增加节次（12–24 节，总数存 `TimetableSetting` 表）；新加出来的节次默认显示「待设置」，点一下用滚轮选好时间即可。
 
 > 首次 `prisma generate` 需要联网下载引擎；如果报 `ECONNRESET`，重跑一次即可。
 
@@ -73,6 +75,8 @@ src/
       goal/route.ts            # GET  读取目标 / PUT 保存 / DELETE 清空
       courses/route.ts         # GET  课程列表 / POST 新建（冲突返回 409）
       courses/[id]/route.ts    # GET / PATCH / DELETE 单节课
+periods/route.ts          # GET  12 节的上下课时间（默认值 + 自定义）
+periods/[index]/route.ts  # PATCH 改某一节时间 / DELETE 恢复默认
       plans/route.ts           # GET  列表 / POST 创建
       plans/[id]/route.ts      # GET / PATCH / DELETE
       plans/[id]/tasks/route.ts# GET / POST 任务
@@ -80,13 +84,16 @@ src/
   components/
     goal-home.tsx      # 首页目标展示 + 四个入口（客户端组件）
     goal-dialog.tsx    # 首次引导 / 修改目标的弹窗与动画
-    timetable.tsx      # 课程表网格：点击格子、跨节次合并
+    timetable.tsx      # 课程表网格：点击格子、跨节次合并、点节次改时间、加节次
+  add-periods-dialog.tsx  # 增加节次的弹窗
+period-dialog.tsx  # 修改某节上下课时间的弹窗（四个滚轮）
+time-wheel.tsx     # 滚轮选择器组件
     course-dialog.tsx  # 添加/编辑课程弹窗
   lib/
     prisma.ts          # PrismaClient 单例
     validation.ts      # Zod 校验规则
     api.ts             # 统一响应与错误处理
-    periods.ts         # 12 节课的时间表 + 星期
+    periods.ts         # 节次默认时间、总节数常量、星期
     constants.ts       # 分类/状态/进度工具
     format.ts          # 日期格式化
     client.ts          # 前端 fetch 封装（可直接复用）
@@ -112,6 +119,10 @@ src/
 | POST | `/api/courses` | 新建课程；与已有课程时间重叠返回 409 |
 | PATCH | `/api/courses/:id` | 修改课程（部分字段） |
 | DELETE | `/api/courses/:id` | 删除课程 |
+| GET | `/api/periods` | `{ count, periods }`：总节数 + 每节上下课时间 |
+| PATCH | `/api/periods` | 改总节数，body `{ "count": 15 }`（12–24） |
+| PATCH | `/api/periods/:index` | 改某一节时间，body `{ start: "08:30", end: "09:15" }` |
+| DELETE | `/api/periods/:index` | 恢复该节默认时间 |
 
 创建计划示例：
 
@@ -126,7 +137,9 @@ curl -X POST http://localhost:3000/api/plans \
 
 - `Plan`：标题、说明、分类（study/sport/hobby/life）、状态（active/done/archived）、目标日期
 - `Goal`：只有一行（id 固定为 `current`）的「最大目标」文案
-- `Course`：课程名、星期（1-7）、起始/结束节次（1-12）、周数、教室、老师；同一星期内不允许节次重叠
+- `Course`：课程名、星期（1-7）、起始/结束节次（1-12）、周数、教室、老师、颜色；同一星期内不允许节次重叠
+- `PeriodTime`：某一节的自定义上下课时间（分钟数），没改过的节次不建行，读取时回落到默认值
+- `TimetableSetting`：单行表，记录课表总节数（默认 12，最多 24）
 - `Task`：标题、是否完成、截止日期、排序位置，属于某个 `Plan`（删除计划时级联删除）
 
 SQLite 不支持枚举，分类与状态用字符串存储，由 `src/lib/validation.ts` 的 Zod 枚举约束。

@@ -19,7 +19,7 @@ async function GoalSection() {
 function HomeSkeleton() {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-white">
-      <div className="size-14 animate-pulse rounded-2xl bg-violet-100" />
+      <div className="size-14 animate-pulse rounded-2xl bg-cyan-100" />
     </div>
   );
 }

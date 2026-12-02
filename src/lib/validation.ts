@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { PLAN_CATEGORIES, PLAN_STATUSES } from "./constants";
+import { COURSE_COLOR_KEYS } from "./course-colors";
+import { toMinutes } from "./periods";
 
 const optionalText = (max: number) =>
   z
@@ -68,11 +70,12 @@ export const goalInputSchema = z.object({
 export const courseBaseSchema = z.object({
   name: z.string().trim().min(1, "请输入课程名称").max(40, "课程名称最多 40 字"),
   weekday: z.coerce.number().int().min(1, "请选择星期").max(7, "请选择星期"),
-  startPeriod: z.coerce.number().int().min(1).max(12),
-  endPeriod: z.coerce.number().int().min(1).max(12),
+  startPeriod: z.coerce.number().int().min(1).max(24),
+  endPeriod: z.coerce.number().int().min(1).max(24),
   weeks: optionalText(40),
   room: optionalText(40),
   teacher: optionalText(40),
+  color: z.enum(COURSE_COLOR_KEYS).optional(),
 });
 
 export const courseInputSchema = courseBaseSchema.refine(
@@ -88,3 +91,24 @@ export type UpdatePlanInput = z.infer<typeof updatePlanSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export type GoalInput = z.infer<typeof goalInputSchema>;
 export type CourseInput = z.infer<typeof courseInputSchema>;
+
+/** 课程表第一列的节次时间，例如 { start: "08:30", end: "09:15" } */
+const timeText = z
+  .string()
+  .trim()
+  .regex(/^([01]?\d|2[0-4]):([0-5]\d)$/, "时间格式应为 HH:mm");
+
+export const periodTimeSchema = z
+  .object({ start: timeText, end: timeText })
+  .transform((value) => ({
+    startMin: toMinutes(value.start),
+    endMin: toMinutes(value.end),
+  }))
+  .refine((value) => value.endMin > value.startMin, {
+    message: "下课时间要晚于上课时间",
+    path: ["end"],
+  });
+/** 调整一天有几节课，最少 12 最多 24 */
+export const periodCountSchema = z.object({
+  count: z.coerce.number().int().min(12, "最少 12 节").max(24, "最多 24 节"),
+});

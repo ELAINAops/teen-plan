@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Brand } from "./brand";
 import { GoalDialog } from "./goal-dialog";
 
 const SECTIONS = [
@@ -18,19 +19,9 @@ export function GoalHome({ initialText }: { initialText: string | null }) {
   const [editing, setEditing] = useState(initialText === null);
 
   return (
-    <main className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-white">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[42rem] bg-[radial-gradient(65%_60%_at_50%_0%,#efeaff_0%,rgba(239,234,255,0.4)_45%,transparent_75%)]"
-      />
-
+    <main className="relative isolate flex min-h-dvh flex-col overflow-hidden">
       <header className="flex items-center gap-2 px-6 py-6 sm:px-10">
-        <span className="grid size-8 place-items-center rounded-lg bg-violet-600 text-sm text-white">
-          ◆
-        </span>
-        <span className="text-sm font-bold tracking-tight text-zinc-900">
-          TEEN PLAN
-        </span>
+        <Brand />
       </header>
 
       <section className="flex flex-1 items-center px-6 pb-24 sm:px-10">
@@ -49,7 +40,7 @@ export function GoalHome({ initialText }: { initialText: string | null }) {
                 <button
                   type="button"
                   onClick={() => setEditing(true)}
-                  className="mt-2 shrink-0 rounded-full border border-zinc-200 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-700 shadow-sm transition hover:border-violet-400 hover:text-violet-600"
+                  className="mt-2 shrink-0 rounded-full border border-zinc-200 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-700 shadow-sm transition hover:border-cyan-400 hover:text-cyan-600"
                 >
                   修改目标
                 </button>
@@ -61,7 +52,7 @@ export function GoalHome({ initialText }: { initialText: string | null }) {
                   <Link
                     key={section.href}
                     href={section.href}
-                    className="group flex min-h-20 items-center justify-center rounded-2xl border border-zinc-200 bg-white px-4 py-5 text-center text-base font-semibold tracking-wide text-zinc-800 shadow-[0_1px_2px_rgba(24,24,27,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:bg-violet-50/70 hover:text-violet-700 hover:shadow-md active:translate-y-0 sm:min-h-24 sm:text-lg"
+                    className="group flex min-h-20 items-center justify-center rounded-2xl border border-zinc-200 bg-white px-4 py-5 text-center text-base font-semibold tracking-wide text-zinc-800 shadow-[0_1px_2px_rgba(24,24,27,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-cyan-300 hover:bg-cyan-50/70 hover:text-cyan-700 hover:shadow-md active:translate-y-0 sm:min-h-24 sm:text-lg"
                   >
                     <span className="leading-none">{section.label}</span>
                   </Link>

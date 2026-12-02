@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PERIODS, WEEKDAYS } from "@/lib/periods";
+import { WEEKDAYS, type Period } from "@/lib/periods";
+import { COURSE_COLORS, colorOf } from "@/lib/course-colors";
 
 export type CourseRecord = {
   id: string;
@@ -12,12 +13,14 @@ export type CourseRecord = {
   weeks: string | null;
   room: string | null;
   teacher: string | null;
+  color: string;
 };
 
 type Props = {
   weekday: number;
   startPeriod: number;
   course?: CourseRecord;
+  periods: Period[];
   onClose: () => void;
   onSaved: (course: CourseRecord) => void;
   onDeleted: (id: string) => void;
@@ -27,6 +30,7 @@ export function CourseDialog({
   weekday,
   startPeriod,
   course,
+  periods,
   onClose,
   onSaved,
   onDeleted,
@@ -35,6 +39,7 @@ export function CourseDialog({
   const [weeks, setWeeks] = useState(course?.weeks ?? "");
   const [room, setRoom] = useState(course?.room ?? "");
   const [teacher, setTeacher] = useState(course?.teacher ?? "");
+  const [color, setColor] = useState(() => colorOf(course?.color).key);
   const [from, setFrom] = useState(course?.startPeriod ?? startPeriod);
   const [to, setTo] = useState(course?.endPeriod ?? startPeriod);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +80,7 @@ export function CourseDialog({
         weeks: weeks.trim() || undefined,
         room: room.trim() || undefined,
         teacher: teacher.trim() || undefined,
+        color,
       };
       const response = await fetch(
         course ? `/api/courses/${course.id}` : "/api/courses",
@@ -152,7 +158,7 @@ export function CourseDialog({
               onChange={(event) => setName(event.target.value)}
               placeholder="请输入课程名称"
               maxLength={40}
-              className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-300 focus:border-violet-400 focus:ring-4 focus:ring-violet-100"
+              className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-300 focus:border-cyan-400 focus:ring-4 focus:ring-cyan-100"
             />
           </Field>
 
@@ -162,7 +168,7 @@ export function CourseDialog({
               onChange={(event) => setWeeks(event.target.value)}
               placeholder="未填周数，例如 1-16 周"
               maxLength={40}
-              className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-300 focus:border-violet-400 focus:ring-4 focus:ring-violet-100"
+              className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-300 focus:border-cyan-400 focus:ring-4 focus:ring-cyan-100"
             />
           </Field>
 
@@ -175,11 +181,11 @@ export function CourseDialog({
                   setFrom(next);
                   if (next > to) setTo(next);
                 }}
-                className="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-100"
+                className="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-cyan-400 focus:ring-4 focus:ring-cyan-100"
               >
-                {PERIODS.map((period) => (
+                {periods.map((period) => (
                   <option key={period.index} value={period.index}>
-                    第 {period.index} 节 {period.start}
+                    第 {period.index} 节 {period.start ?? "待设置"}
                   </option>
                 ))}
               </select>
@@ -187,11 +193,11 @@ export function CourseDialog({
               <select
                 value={to}
                 onChange={(event) => setTo(Number(event.target.value))}
-                className="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-100"
+                className="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-cyan-400 focus:ring-4 focus:ring-cyan-100"
               >
-                {PERIODS.map((period) => (
+                {periods.map((period) => (
                   <option key={period.index} value={period.index}>
-                    第 {period.index} 节 {period.end}
+                    第 {period.index} 节 {period.end ?? "待设置"}
                   </option>
                 ))}
               </select>
@@ -204,7 +210,7 @@ export function CourseDialog({
               onChange={(event) => setRoom(event.target.value)}
               placeholder="请输入教室"
               maxLength={40}
-              className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-300 focus:border-violet-400 focus:ring-4 focus:ring-violet-100"
+              className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-300 focus:border-cyan-400 focus:ring-4 focus:ring-cyan-100"
             />
           </Field>
 
@@ -214,8 +220,31 @@ export function CourseDialog({
               onChange={(event) => setTeacher(event.target.value)}
               placeholder="请输入老师"
               maxLength={40}
-              className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-300 focus:border-violet-400 focus:ring-4 focus:ring-violet-100"
+              className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-300 focus:border-cyan-400 focus:ring-4 focus:ring-cyan-100"
             />
+          </Field>
+
+          <Field label="颜色">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {COURSE_COLORS.map((option) => {
+                const active = option.key === color;
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    title={option.label}
+                    aria-label={option.label}
+                    aria-pressed={active}
+                    onClick={() => setColor(option.key)}
+                    className={`size-6 rounded-full ${option.swatch} transition ${
+                      active
+                        ? "ring-2 ring-zinc-900 ring-offset-2"
+                        : "ring-1 ring-black/5 hover:scale-110"
+                    }`}
+                  />
+                );
+              })}
+            </div>
           </Field>
         </div>
 
@@ -245,7 +274,7 @@ export function CourseDialog({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-full bg-violet-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-700 disabled:opacity-60"
+              className="rounded-full bg-cyan-700 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-800 disabled:opacity-60"
             >
               {saving ? "保存中…" : "保存"}
             </button>

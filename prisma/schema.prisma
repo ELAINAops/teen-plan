@@ -69,8 +69,27 @@ model Course {
   room        String?
   /// 任课老师
   teacher     String?
+  /// 课程色板的 key（见 src/lib/course-colors.ts），新建时自动挑一个还没被用的
+  color       String   @default("violet")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([weekday, startPeriod])
+}
+
+/// 课程表第一列的节次时间。用户没改过的节次不建行，读取时回落到 lib/periods.ts 的默认值。
+model PeriodTime {
+  index     Int      @id
+  /// 上课时间（距离零点的分钟数，例如 08:30 = 510）
+  startMin  Int
+  /// 下课时间（分钟数）
+  endMin    Int
+  updatedAt DateTime @updatedAt
+}
+/// 课程表的全局设置（单例）：目前只有一天有几节课
+model TimetableSetting {
+  id          String   @id @default("current")
+  /// 一天排几节，默认 12，最少 12 最多 24
+  periodCount Int      @default(12)
+  updatedAt   DateTime @updatedAt
 }

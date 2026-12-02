@@ -75,14 +75,14 @@ export function GoalDialog({
       role="dialog"
       aria-modal="true"
       aria-label={firstVisit ? "设定你的目标" : "修改你的目标"}
-      className={`goal-wash fixed inset-0 z-50 overflow-y-auto bg-[#f8f6ff]/90 backdrop-blur-md transition-[opacity,transform] duration-300 ${
+      className={`goal-wash fixed inset-0 z-50 overflow-y-auto bg-[#f4fdfe]/90 backdrop-blur-md transition-[opacity,transform] duration-300 ${
         leaving ? "pointer-events-none scale-[0.98] opacity-0" : "opacity-100"
       }`}
     >
       <div className="relative flex min-h-full items-center justify-center px-6 py-16">
         <div
           aria-hidden
-          className="goal-drift pointer-events-none absolute left-1/2 top-1/2 -z-10 size-[38rem] rounded-full bg-[radial-gradient(circle_at_center,#e9e3ff_0%,rgba(233,227,255,0.5)_45%,transparent_70%)]"
+          className="goal-drift pointer-events-none absolute left-1/2 top-1/2 -z-10 size-[38rem] rounded-full bg-[radial-gradient(circle_at_center,#c9f2f7_0%,rgba(201,242,247,0.5)_45%,transparent_70%)]"
         />
 
         <div className="w-full max-w-xl">
@@ -99,12 +99,12 @@ export function GoalDialog({
 
           {/* 图标 + 扩散光环 */}
           <div className="relative mx-auto size-16">
-            <span className="goal-ring absolute inset-0 z-0 rounded-2xl border border-violet-400/70" />
+            <span className="goal-ring absolute inset-0 z-0 rounded-2xl border border-cyan-400/70" />
             <span
-              className="goal-ring absolute inset-0 z-0 rounded-2xl border border-violet-300/70"
+              className="goal-ring absolute inset-0 z-0 rounded-2xl border border-cyan-300/70"
               style={{ animationDelay: "320ms" }}
             />
-            <div className="goal-pop relative z-10 grid size-16 place-items-center rounded-2xl bg-violet-600 text-2xl text-white shadow-xl shadow-violet-600/30">
+            <div className="goal-pop relative z-10 grid size-16 place-items-center rounded-2xl bg-cyan-600 text-2xl text-white shadow-xl shadow-cyan-600/30">
               ◆
             </div>
           </div>
@@ -139,7 +139,7 @@ export function GoalDialog({
               }}
               maxLength={140}
               placeholder="比如：期末数学考进全班前十"
-              className="w-full rounded-2xl border border-zinc-200 bg-white px-5 py-4 text-lg text-zinc-900 shadow-sm outline-none transition placeholder:text-zinc-400 focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10"
+              className="w-full rounded-2xl border border-zinc-200 bg-white px-5 py-4 text-lg text-zinc-900 shadow-sm outline-none transition placeholder:text-zinc-400 focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/10"
             />
 
             <div className="mt-4 flex items-center justify-between gap-3">
@@ -159,7 +159,7 @@ export function GoalDialog({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded-full bg-violet-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="rounded-full bg-cyan-700 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-cyan-700/25 transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {busy ? "保存中…" : firstVisit ? "就用这个目标" : "保存"}
                 </button>

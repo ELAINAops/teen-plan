@@ -1,13 +1,27 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PERIODS, WEEKDAYS } from "@/lib/periods";
+import { WEEKDAYS, defaultPeriod, suggestPeriodTime, type Period } from "@/lib/periods";
 import { CourseDialog, type CourseRecord } from "@/components/course-dialog";
+import { colorOf } from "@/lib/course-colors";
+import { PeriodDialog } from "@/components/period-dialog";
+import { AddPeriodsDialog } from "@/components/add-periods-dialog";
 
-type Props = { initialCourses: CourseRecord[] };
+type Props = {
+  initialCourses: CourseRecord[];
+  initialPeriods: Period[];
+  initialCount: number;
+};
 
-export function Timetable({ initialCourses }: Props) {
+/** 一节课的行高（px），空格子用 h-14，课程块按跨越节数 × 这个高度对齐网格 */
+const ROW_HEIGHT = 56;
+
+export function Timetable({ initialCourses, initialPeriods, initialCount }: Props) {
   const [courses, setCourses] = useState<CourseRecord[]>(initialCourses);
+  const [periods, setPeriods] = useState<Period[]>(initialPeriods);
+  const [count, setCount] = useState(initialCount);
+  const [periodDraft, setPeriodDraft] = useState<Period | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [draft, setDraft] = useState<{
     weekday: number;
     period: number;
@@ -42,102 +56,154 @@ export function Timetable({ initialCourses }: Props) {
 
   return (
     <>
-      <div className="overflow-x-auto rounded-3xl border border-zinc-200 bg-white">
-        <table className="w-full min-w-[760px] border-collapse text-sm">
-          <thead>
-            <tr>
-              <th className="sticky left-0 z-10 w-24 border-b border-l border-zinc-200 bg-zinc-50 px-2 py-3 text-xs font-medium text-zinc-400 shadow-[1px_0_0_0_#e4e4e7]">
-                节次
-              </th>
+      <div className="rounded-2xl bg-cyan-100/70 p-2.5 sm:p-3.5">
+        <div className="overflow-x-auto rounded-xl border border-cyan-700 bg-white">
+          {/* table-fixed + colgroup：节次列固定宽，其余 7 列平分剩余宽度 */}
+          <table className="w-full min-w-[820px] table-fixed border-collapse text-sm">
+            <colgroup>
+              <col className="w-[88px]" />
               {WEEKDAYS.map((day) => (
-                <th
-                  key={day.value}
-                  className={`border-b border-l border-zinc-200 px-2 py-3 text-center font-semibold ${
-                    day.weekend ? "bg-zinc-50/80 text-zinc-500" : "bg-zinc-50/80 text-zinc-700"
-                  }`}
-                >
-                  {day.label}
-                </th>
+                <col key={day.value} />
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {PERIODS.map((period) => (
-              <tr key={period.index}>
-                <th className="sticky left-0 z-10 border-t border-l border-zinc-100 bg-white px-2 py-1 text-center align-middle shadow-[1px_0_0_0_#f4f4f5]">
-                  <span className="block text-xs font-semibold text-zinc-600">
-                    第 {period.index} 节
-                  </span>
-                  <span className="mt-0.5 block text-[10px] leading-tight text-zinc-400">
-                    {period.start}
-                  </span>
-                  <span className="block text-[10px] leading-tight text-zinc-400">
-                    {period.end}
-                  </span>
+            </colgroup>
+
+            <thead>
+              <tr>
+                <th className="sticky left-0 z-20 border-b border-l border-cyan-700 border-b-cyan-800 bg-cyan-100 px-2 py-3 text-xs font-semibold text-cyan-800 shadow-[1px_0_0_0_#0e7490]">
+                  节次
                 </th>
-                {WEEKDAYS.map((day) => {
-                  const key = `${day.value}-${period.index}`;
-                  const block = starts.get(key);
-                  const covered = occupied.get(key);
+                {WEEKDAYS.map((day) => (
+                  <th
+                    key={day.value}
+                    className={`border-b border-l border-cyan-700 border-b-cyan-800 bg-cyan-100 px-2 py-3 text-center font-semibold ${
+                      day.weekend ? "text-cyan-800" : "text-cyan-900"
+                    }`}
+                  >
+                    {day.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
 
-                  if (covered && !block) return null;
+            <tbody>
+              {periods.map((period) => (
+                <tr key={period.index}>
+                  <th className="sticky left-0 z-20 border-t border-l border-cyan-700 bg-cyan-50/60 p-0 text-center align-middle shadow-[1px_0_0_0_#0e7490]">
+                    <button
+                      type="button"
+                      onClick={() => setPeriodDraft(period)}
+                      title="点击修改这一节的上下课时间"
+                      className="group flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 py-1 transition hover:bg-cyan-50"
+                    >
+                      <span className="block text-xs font-semibold text-cyan-900 group-hover:text-cyan-600">
+                        第 {period.index} 节
+                      </span>
+                      {period.start && period.end ? (
+                        <>
+                          <span className="block text-[10px] leading-tight tabular-nums text-cyan-600 group-hover:text-cyan-500">
+                            {period.start}
+                          </span>
+                          <span className="block text-[10px] leading-tight tabular-nums text-cyan-600 group-hover:text-cyan-500">
+                            {period.end}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="block text-[10px] leading-tight text-cyan-500 group-hover:text-cyan-600">
+                          待设置
+                        </span>
+                      )}
+                    </button>
+                  </th>
 
-                  if (block) {
+                  {WEEKDAYS.map((day) => {
+                    const key = `${day.value}-${period.index}`;
+                    const block = starts.get(key);
+                    const covered = occupied.get(key);
+
+                    // 被上面的跨节次课程盖住的格子不再渲染
+                    if (covered && !block) return null;
+
+                    if (block) {
+                      const span = block.endPeriod - block.startPeriod + 1;
+                      const palette = colorOf(block.color);
+                      return (
+                        <td
+                          key={key}
+                          rowSpan={span}
+                          className="border-t border-l border-cyan-700 p-0 align-top"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraft({
+                                weekday: day.value,
+                                period: block.startPeriod,
+                                course: block,
+                              })
+                            }
+                            style={{ height: span * ROW_HEIGHT }}
+                            className={`block w-full overflow-hidden px-2 py-1.5 text-left transition ${palette.card}`}
+                          >
+                            <span className="block truncate text-xs font-semibold">
+                              {block.name}
+                            </span>
+                            {block.room || block.teacher ? (
+                              <span className={`mt-0.5 block truncate text-[10px] leading-snug ${palette.sub}`}>
+                                {[block.room, block.teacher].filter(Boolean).join(" · ")}
+                              </span>
+                            ) : null}
+                            {block.weeks ? (
+                              <span className={`mt-0.5 block truncate text-[10px] leading-snug ${palette.faint}`}>
+                                {block.weeks}
+                              </span>
+                            ) : null}
+                          </button>
+                        </td>
+                      );
+                    }
+
                     return (
                       <td
                         key={key}
-                        rowSpan={block.endPeriod - block.startPeriod + 1}
-                        className="border-t border-l border-zinc-100 p-0 align-top"
+                        onClick={() => setDraft({ weekday: day.value, period: period.index })}
+                        style={{ height: ROW_HEIGHT }}
+                        className={`group cursor-pointer border-t border-l border-cyan-700 p-0 align-middle transition [background-image:radial-gradient(#cfeef4_1px,transparent_1px)] [background-size:16px_16px] ${
+                          day.weekend ? "bg-cyan-50/70" : "bg-white"
+                        }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft({
-                              weekday: day.value,
-                              period: block.startPeriod,
-                              course: block,
-                            })
-                          }
-                          className="group m-1 block h-[calc(100%-0.5rem)] w-[calc(100%-0.5rem)] overflow-hidden rounded-xl border border-violet-200 bg-violet-50 px-2.5 py-2 text-left transition hover:border-violet-300 hover:bg-violet-100"
-                        >
-                          <span className="block truncate text-xs font-semibold text-violet-900">
-                            {block.name}
+                        <div className="flex h-full w-full items-center justify-center">
+                          <span className="grid size-full place-items-center opacity-0 transition group-hover:bg-cyan-200/60 group-hover:opacity-100">
+                            <span className="text-lg leading-none text-cyan-500">+</span>
                           </span>
-                          {block.room || block.teacher ? (
-                            <span className="mt-0.5 block truncate text-[10px] text-violet-600">
-                              {[block.room, block.teacher].filter(Boolean).join(" · ")}
-                            </span>
-                          ) : null}
-                          {block.weeks ? (
-                            <span className="mt-0.5 block truncate text-[10px] text-violet-400">
-                              {block.weeks}
-                            </span>
-                          ) : null}
-                        </button>
+                        </div>
                       </td>
                     );
-                  }
+                  })}
+                </tr>
+              ))}
 
-                  return (
-                    <td
-                      key={key}
-                      onClick={() => setDraft({ weekday: day.value, period: period.index })}
-                      className={`group h-14 cursor-pointer border-t border-l border-zinc-100 p-0 align-middle transition ${
-                        day.weekend ? "bg-zinc-50/30" : ""
-                      }`}
-                    >
-                      <div className="flex h-full w-full items-center justify-center">
-                        <span className="grid size-full place-items-center opacity-0 transition group-hover:bg-violet-50 group-hover:opacity-100">
-                          <span className="text-lg leading-none text-violet-300">+</span>
-                        </span>
-                      </div>
-                    </td>
-                  );
-                })}
+              {/* 最后一行下面的「加一节」行：第一列放加号 */}
+              <tr>
+                <th className="sticky left-0 z-20 border-t border-l border-cyan-700 bg-cyan-50/60 p-0 text-center align-middle shadow-[1px_0_0_0_#0e7490]">
+                  <button
+                    type="button"
+                    onClick={() => setAddOpen(true)}
+                    title="增加节次"
+                    className="flex h-12 w-full items-center justify-center text-lg leading-none text-cyan-600 transition hover:bg-cyan-100 hover:text-cyan-700"
+                  >
+                    ＋
+                  </button>
+                </th>
+                <td
+                  colSpan={7}
+                  className="h-12 border-t border-l border-cyan-700 bg-cyan-50/70 px-3 text-xs text-cyan-700/80"
+                >
+                  点左边的 ＋ 增加节次（现在 {count} 节）
+                </td>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {draft ? (
@@ -145,9 +211,48 @@ export function Timetable({ initialCourses }: Props) {
           weekday={draft.weekday}
           startPeriod={draft.period}
           course={draft.course}
+          periods={periods}
           onClose={() => setDraft(null)}
           onSaved={upsert}
           onDeleted={remove}
+        />
+      ) : null}
+
+      {periodDraft ? (
+        <PeriodDialog
+          period={periodDraft}
+          suggest={suggestPeriodTime(periods)}
+          onClose={() => setPeriodDraft(null)}
+          onSaved={(next) => {
+            setPeriods((prev) =>
+              prev.map((item) => (item.index === next.index ? next : item)),
+            );
+            setPeriodDraft(null);
+          }}
+          onReset={(next) => {
+            setPeriods((prev) =>
+              prev.map((item) => (item.index === next.index ? next : item)),
+            );
+            setPeriodDraft(null);
+          }}
+        />
+      ) : null}
+
+      {addOpen ? (
+        <AddPeriodsDialog
+          count={count}
+          onClose={() => setAddOpen(false)}
+          onExtended={(next) => {
+            setPeriods((prev) => {
+              const nextPeriods = [...prev];
+              for (let index = nextPeriods.length + 1; index <= next; index += 1) {
+                nextPeriods.push(defaultPeriod(index));
+              }
+              return nextPeriods;
+            });
+            setCount(next);
+            setAddOpen(false);
+          }}
         />
       ) : null}
     </>

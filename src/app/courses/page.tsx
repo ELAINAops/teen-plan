@@ -2,14 +2,18 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { buildPeriods, MIN_PERIODS } from "@/lib/periods";
+import { Brand } from "@/components/brand";
 import { Timetable } from "@/components/timetable";
 
 export const metadata = { title: "课程" };
 
 export default function CoursesPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-6 py-10 sm:py-14">
-      <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <main className="mx-auto w-full max-w-6xl px-6 pb-14 pt-6 sm:pt-8">
+      <Brand />
+
+      <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
             课程表
@@ -20,7 +24,7 @@ export default function CoursesPage() {
         </div>
         <Link
           href="/"
-          className="shrink-0 rounded-full border border-zinc-200 bg-white px-4 py-2 text-sm font-semibold text-zinc-600 transition hover:border-violet-300 hover:text-violet-700"
+          className="shrink-0 rounded-full border border-cyan-200 bg-white px-4 py-2 text-sm font-semibold text-cyan-700 transition hover:border-cyan-400 hover:bg-cyan-50 hover:text-cyan-800"
         >
           ← 回到我的目标
         </Link>
@@ -37,9 +41,15 @@ export default function CoursesPage() {
 
 async function CourseBoard() {
   await connection();
-  const courses = await prisma.course.findMany({
-    orderBy: [{ weekday: "asc" }, { startPeriod: "asc" }],
-  });
+  const [courses, periodRows, setting] = await Promise.all([
+    prisma.course.findMany({
+      orderBy: [{ weekday: "asc" }, { startPeriod: "asc" }],
+    }),
+    prisma.periodTime.findMany(),
+    prisma.timetableSetting.findUnique({ where: { id: "current" } }),
+  ]);
+  const count = setting?.periodCount ?? MIN_PERIODS;
+  const periods = buildPeriods(count, periodRows);
 
   return (
     <Timetable
@@ -52,7 +62,10 @@ async function CourseBoard() {
         weeks: course.weeks,
         room: course.room,
         teacher: course.teacher,
+        color: course.color,
       }))}
+      initialPeriods={periods}
+      initialCount={count}
     />
   );
 }
