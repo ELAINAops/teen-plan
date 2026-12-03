@@ -39,6 +39,10 @@ npm run dev
 > 点已排好的课可以修改或删除；跨节次的课会合并成一个色块。
 > 节次默认时间在 `src/lib/periods.ts`；在页面上改过的存进 `PeriodTime` 表，点弹窗里的「恢复默认」会删掉那行、回到默认值。
 > 表格最后一行的 ＋ 可以增加节次（12–24 节，总数存 `TimetableSetting` 表）；新加出来的节次默认显示「待设置」，点一下用滚轮选好时间即可。
+> 颜色方面：加课时不选颜色就随机给一种，颜色只影响显示，不限制你怎么选。
+> 右上角「从教务导入」可以登录学校教务系统，直接把当前学期课表读进来：
+> 需要连着校园网或学校 VPN；账号密码只在这次请求里用，不落库；
+> 登录需要验证码的学校暂时读不了，会出现提示。
 
 > 首次 `prisma generate` 需要联网下载引擎；如果报 `ECONNRESET`，重跑一次即可。
 
@@ -84,11 +88,12 @@ periods/[index]/route.ts  # PATCH 改某一节时间 / DELETE 恢复默认
   components/
     goal-home.tsx      # 首页目标展示 + 四个入口（客户端组件）
     goal-dialog.tsx    # 首次引导 / 修改目标的弹窗与动画
-    timetable.tsx      # 课程表网格：点击格子、跨节次合并、点节次改时间、加节次
+    timetable.tsx      # 课程表网格：点击格子、跨节次合并、点节次改时间、加节次、从教务导入入口
   add-periods-dialog.tsx  # 增加节次的弹窗
 period-dialog.tsx  # 修改某节上下课时间的弹窗（四个滚轮）
 time-wheel.tsx     # 滚轮选择器组件
     course-dialog.tsx  # 添加/编辑课程弹窗
+import-dialog.tsx  # 从教务导入课表的弹窗（登录表单 + 预览）
   lib/
     prisma.ts          # PrismaClient 单例
     validation.ts      # Zod 校验规则
@@ -97,6 +102,12 @@ time-wheel.tsx     # 滚轮选择器组件
     constants.ts       # 分类/状态/进度工具
     format.ts          # 日期格式化
     client.ts          # 前端 fetch 封装（可直接复用）
+    course-colors.ts   # 课程色板与旧颜色映射
+    jwxt/
+      http.ts          # 带 cookie 的会话（手动处理重定向）
+      html.ts          # HTML 表格解析（支持 rowspan/colspan）
+      parse-schedule.ts# 从课表 HTML 里解析课程
+      index.ts         # 登录教务系统 → 找到课表页 → 解析
 ```
 
 ## API 一览
@@ -119,6 +130,8 @@ time-wheel.tsx     # 滚轮选择器组件
 | POST | `/api/courses` | 新建课程；与已有课程时间重叠返回 409 |
 | PATCH | `/api/courses/:id` | 修改课程（部分字段） |
 | DELETE | `/api/courses/:id` | 删除课程 |
+| POST | `/api/courses/import/jwxt` | 用学号密码登录教务系统，返回解析出的课程（不落库） |
+| POST | `/api/courses/import` | 批量写入课程；重叠的课自动跳过 |
 | GET | `/api/periods` | `{ count, periods }`：总节数 + 每节上下课时间 |
 | PATCH | `/api/periods` | 改总节数，body `{ "count": 15 }`（12–24） |
 | PATCH | `/api/periods/:index` | 改某一节时间，body `{ start: "08:30", end: "09:15" }` |

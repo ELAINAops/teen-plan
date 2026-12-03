@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { WEEKDAYS, defaultPeriod, suggestPeriodTime, type Period } from "@/lib/periods";
 import { CourseDialog, type CourseRecord } from "@/components/course-dialog";
 import { colorOf } from "@/lib/course-colors";
 import { PeriodDialog } from "@/components/period-dialog";
 import { AddPeriodsDialog } from "@/components/add-periods-dialog";
+import { ImportDialog } from "@/components/import-dialog";
 
 type Props = {
   initialCourses: CourseRecord[];
@@ -22,6 +24,8 @@ export function Timetable({ initialCourses, initialPeriods, initialCount }: Prop
   const [count, setCount] = useState(initialCount);
   const [periodDraft, setPeriodDraft] = useState<Period | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const router = useRouter();
   const [draft, setDraft] = useState<{
     weekday: number;
     period: number;
@@ -54,8 +58,38 @@ export function Timetable({ initialCourses, initialPeriods, initialCount }: Prop
     setDraft(null);
   }
 
+  /** 导入完成后：把课表和后端重新对齐（导入可能顺带补足节次行数） */
+  const reloadFromServer = useCallback(async () => {
+    const [coursesResponse, periodsResponse] = await Promise.all([
+      fetch("/api/courses"),
+      fetch("/api/periods"),
+    ]);
+    const coursesBody = await coursesResponse.json().catch(() => null);
+    if (Array.isArray(coursesBody?.data)) setCourses(coursesBody.data as CourseRecord[]);
+
+    const periodsBody = await periodsResponse.json().catch(() => null);
+    if (Array.isArray(periodsBody?.data?.periods)) setPeriods(periodsBody.data.periods as Period[]);
+    if (typeof periodsBody?.data?.count === "number") setCount(periodsBody.data.count);
+
+    router.refresh();
+  }, [router]);
+
   return (
     <>
+      <div className="mb-3 flex items-center justify-end">
+        <button
+          type="button"
+          onClick={() => setImportOpen(true)}
+          className="flex items-center gap-1.5 rounded-full border border-cyan-300 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-cyan-800 transition hover:border-cyan-400 hover:bg-white"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2}>
+            <path d="M12 4v10m0 0-3.5-3.5M12 14l3.5-3.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M5 16.5V19h14v-2.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          从教务导入
+        </button>
+      </div>
+
       <div className="rounded-2xl bg-cyan-100/70 p-2.5 sm:p-3.5">
         <div className="overflow-x-auto rounded-xl border border-cyan-700 bg-white">
           {/* table-fixed + colgroup：节次列固定宽，其余 7 列平分剩余宽度 */}
@@ -205,6 +239,10 @@ export function Timetable({ initialCourses, initialPeriods, initialCount }: Prop
           </table>
         </div>
       </div>
+
+      {importOpen ? (
+        <ImportDialog onClose={() => setImportOpen(false)} onImported={reloadFromServer} />
+      ) : null}
 
       {draft ? (
         <CourseDialog

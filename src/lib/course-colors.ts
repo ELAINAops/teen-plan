@@ -1,5 +1,5 @@
 /**
- * 课程色板：每门课从这 12 种里挑一种，保证不会是纯白/纯黑底。
+ * 课程色板：每门课从这 11 种里挑一种，保证不会是纯白/纯黑底。
  * 主题色是浅青（界面本身大面积 cyan），所以这里刻意不放 cyan / sky / teal，
  * 免得课程块和背景糊在一起。
  * 类名必须是完整字符串（Tailwind 只能识别源码里出现过的类名），不要拼接。
@@ -93,14 +93,6 @@ export const COURSE_COLORS = [
     faint: "text-emerald-600",
     swatch: "bg-emerald-300",
   },
-  {
-    key: "stone",
-    label: "暖灰",
-    card: "bg-stone-200 text-stone-900 hover:bg-stone-300",
-    sub: "text-stone-700",
-    faint: "text-stone-600",
-    swatch: "bg-stone-300",
-  },
 ] as const;
 
 export type CourseColorKey = (typeof COURSE_COLORS)[number]["key"];
@@ -110,11 +102,20 @@ export const COURSE_COLOR_KEYS = COURSE_COLORS.map((color) => color.key) as [
   ...CourseColorKey[],
 ];
 
-/** 旧版本用过的颜色，数据库里可能还存着；渲染时映射到最接近的新色。 */
+/**
+ * 旧版本用过的颜色，数据库里可能还存着；渲染时映射到最接近的新色。
+ * 注意：数据库里的值应该用 `prisma db execute` 跑一遍归一化，这里只是兜底。
+ */
 const LEGACY_COLORS: Record<string, CourseColorKey> = {
+  // 深色实色版本（白字黑描边那一版）
+  red: "rose",
+  yellow: "amber",
+  purple: "violet",
+  // 更早的调色板
   cyan: "blue",
   sky: "indigo",
   teal: "green",
+  stone: "orange",
 };
 
 export function colorOf(key: string | null | undefined) {
@@ -122,4 +123,10 @@ export function colorOf(key: string | null | undefined) {
   return (
     COURSE_COLORS.find((color) => color.key === normalized) ?? COURSE_COLORS[0]
   );
+}
+
+/** 没选颜色时用：纯随机，不参考其他课（用户想选同色也随他）。 */
+export function randomColorKey(): CourseColorKey {
+  const index = Math.floor(Math.random() * COURSE_COLORS.length);
+  return COURSE_COLORS[index].key;
 }

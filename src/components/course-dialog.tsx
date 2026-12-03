@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { WEEKDAYS, type Period } from "@/lib/periods";
-import { COURSE_COLORS, colorOf } from "@/lib/course-colors";
+import { COURSE_COLORS, colorOf, randomColorKey } from "@/lib/course-colors";
 
 export type CourseRecord = {
   id: string;
@@ -39,9 +39,12 @@ export function CourseDialog({
   const [weeks, setWeeks] = useState(course?.weeks ?? "");
   const [room, setRoom] = useState(course?.room ?? "");
   const [teacher, setTeacher] = useState(course?.teacher ?? "");
-  const [color, setColor] = useState(() => colorOf(course?.color).key);
   const [from, setFrom] = useState(course?.startPeriod ?? startPeriod);
   const [to, setTo] = useState(course?.endPeriod ?? startPeriod);
+  // 用户不挑颜色时随机给一个；挑了就用用户挑的，不做任何限制
+  const [color, setColor] = useState(() =>
+    course ? colorOf(course.color).key : randomColorKey(),
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -225,7 +228,7 @@ export function CourseDialog({
           </Field>
 
           <Field label="颜色">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1.5">
               {COURSE_COLORS.map((option) => {
                 const active = option.key === color;
                 return (
@@ -236,7 +239,7 @@ export function CourseDialog({
                     aria-label={option.label}
                     aria-pressed={active}
                     onClick={() => setColor(option.key)}
-                    className={`size-6 rounded-full ${option.swatch} transition ${
+                    className={`size-5 rounded-full ${option.swatch} transition ${
                       active
                         ? "ring-2 ring-zinc-900 ring-offset-2"
                         : "ring-1 ring-black/5 hover:scale-110"
