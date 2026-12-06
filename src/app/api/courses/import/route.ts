@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
-import { handleRouteError, jsonError, jsonOk, readJson } from "@/lib/api";
+import { handleRouteError, jsonError, jsonOk } from "@/lib/api";
 import { courseInputSchema } from "@/lib/validation";
-import { randomColorKey } from "@/lib/course-colors";
+import { randomColorKey, colorOf } from "@/lib/course-colors";
 import { MAX_PERIODS, MIN_PERIODS } from "@/lib/periods";
 import { z } from "zod";
 
@@ -9,48 +9,136 @@ const importSchema = z.object({
   courses: z.array(courseInputSchema).min(1, "没有可导入的课程").max(120, "一次最多导入 120 门课"),
 });
 
+const TEXT_LIMIT = 40;
+
+function cleanText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/\s+/g, " ").trim();
+  return text ? text.slice(0, TEXT_LIMIT) : null;
+}
+
+function cleanPeriod(value: unknown): number | null {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  const rounded = Math.round(number);
+  if (rounded < 1 || rounded > MAX_PERIODS) return null;
+  return rounded;
+}
+
+type IncomingCourse = {
+  name?: unknown;
+  weekday?: unknown;
+  startPeriod?: unknown;
+  endPeriod?: unknown;
+  weeks?: unknown;
+  room?: unknown;
+  teacher?: unknown;
+  color?: unknown;
+};
+
+/**
+ * 教务系统导出的课表五花八门：教室名超长、节次写成 0 或 30、星期缺失……
+ * 这里先裁一遍，能救的救回来，实在不行的丢掉并在结果里告诉前端丢了几门。
+ */
+function sanitize(raw: unknown[]): { courses: Record<string, unknown>[]; dropped: number } {
+  const courses: Record<string, unknown>[] = [];
+  let dropped = 0;
+
+  for (const item of raw) {
+    const course = (item ?? {}) as IncomingCourse;
+    const name = cleanText(course.name);
+    const weekday = cleanPeriod(course.weekday);
+    const start = cleanPeriod(course.startPeriod);
+    const end = cleanPeriod(course.endPeriod);
+
+    if (!name || !weekday || weekday > 7 || !start || !end) {
+      dropped += 1;
+      continue;
+    }
+
+    const input: Record<string, unknown> = {
+      name,
+      weekday,
+      startPeriod: Math.min(start, end),
+      endPeriod: Math.max(start, end),
+    };
+
+    // optionalText 只接受字符串或 undefined，空值不要写成 null
+    const weeks = cleanText(course.weeks);
+    const room = cleanText(course.room);
+    const teacher = cleanText(course.teacher);
+    if (weeks) input.weeks = weeks;
+    if (room) input.room = room;
+    if (teacher) input.teacher = teacher;
+
+    if (typeof course.color === "string") {
+      input.color = colorOf(course.color).key;
+    }
+
+    courses.push(input);
+  }
+
+  return { courses, dropped };
+}
+
 export const POST = async (request: Request) => {
   try {
-    const parsed = await readJson(request, importSchema);
-    if (!parsed.ok) return parsed.response;
+    const body = await request.json().catch(() => null);
+    const raw = Array.isArray((body as { courses?: unknown })?.courses)
+      ? ((body as { courses: unknown[] }).courses ?? [])
+      : [];
 
-    const body = parsed.data;
+    if (!raw.length) return jsonError("没有收到要导入的课程", 422);
+
+    const { courses, dropped } = sanitize(raw);
+    const parsed = importSchema.safeParse({ courses });
+    if (!parsed.success) {
+      const first = parsed.error.issues[0];
+      const where = first?.path?.join(".") ?? "";
+      const message = first ? `${where ? `${where}：` : ""}${first.message}` : "参数校验失败";
+      return jsonError(`导入的课程数据有问题（${message}）`, 422);
+    }
+
     const existing = await prisma.course.findMany();
-    const occupied = existing.map((course) => ({
-      name: course.name,
-      weekday: course.weekday,
-      startPeriod: course.startPeriod,
-      endPeriod: course.endPeriod,
-    }));
-    const taken = new Set(existing.map((course) => `${course.name}|${course.weekday}|${course.startPeriod}|${course.endPeriod}`));
-
-    const toCreate: { name: string; weekday: number; startPeriod: number; endPeriod: number; weeks: string | null; room: string | null; teacher: string | null; color: string }[] = [];
+    const seen = new Set<string>();
+    const conflictIds = new Set<string>();
+    const slotColor = new Map<string, string>();
+    const toCreate: {
+      name: string;
+      weekday: number;
+      startPeriod: number;
+      endPeriod: number;
+      weeks: string | null;
+      room: string | null;
+      teacher: string | null;
+      color: string;
+    }[] = [];
     let skipped = 0;
-    let overlapped = 0;
     let maxPeriod = MIN_PERIODS;
 
-    const overlaps = (candidate: { weekday: number; startPeriod: number; endPeriod: number }) =>
-      occupied.some(
-        (item) =>
-          item.weekday === candidate.weekday &&
-          item.startPeriod <= candidate.endPeriod &&
-          item.endPeriod >= candidate.startPeriod,
-      );
-
-    for (const course of body.courses) {
+    for (const course of parsed.data.courses) {
+      // 同一份课表里重复出现的同一条（同名同位置）只留一条
       const key = `${course.name}|${course.weekday}|${course.startPeriod}|${course.endPeriod}`;
-      if (taken.has(key)) {
+      if (seen.has(key)) {
         skipped += 1;
         continue;
       }
-      // 和已有课程（或这次已接受的课程）时间重叠就跳过，避免课表错位
-      if (overlaps(course)) {
-        overlapped += 1;
-        continue;
+      seen.add(key);
+
+      // 导入的课优先：和它时间重叠的旧课会被删掉（导入表里空着的格子不碰）
+      const conflicts = existing.filter(
+        (item) =>
+          item.weekday === course.weekday &&
+          item.startPeriod <= course.endPeriod &&
+          item.endPeriod >= course.startPeriod,
+      );
+      for (const item of conflicts) {
+        conflictIds.add(item.id);
+        const slot = `${item.weekday}-${item.startPeriod}`;
+        if (!slotColor.has(slot)) slotColor.set(slot, item.color);
       }
-      taken.add(key);
-      occupied.push({ name: course.name, weekday: course.weekday, startPeriod: course.startPeriod, endPeriod: course.endPeriod });
-      const color = randomColorKey();
+
+      const slot = `${course.weekday}-${course.startPeriod}`;
       toCreate.push({
         name: course.name,
         weekday: course.weekday,
@@ -59,18 +147,22 @@ export const POST = async (request: Request) => {
         weeks: course.weeks ?? null,
         room: course.room ?? null,
         teacher: course.teacher ?? null,
-        color,
+        // 同一格原来有课就沿用它的颜色，视觉上不会突然换色
+        color: slotColor.get(slot) ?? randomColorKey(),
       });
       maxPeriod = Math.max(maxPeriod, course.endPeriod);
     }
 
+    const replaced = conflictIds.size;
+
     if (!toCreate.length) {
-      return jsonOk({ created: 0, skipped, overlapped, count: null });
+      return jsonOk({ created: 0, replaced, skipped, dropped, count: null });
     }
 
-    const created = await prisma.$transaction(
-      toCreate.map((course) => prisma.course.create({ data: course })),
-    );
+    const created = await prisma.$transaction([
+      prisma.course.deleteMany({ where: { id: { in: [...conflictIds] } } }),
+      ...toCreate.map((course) => prisma.course.create({ data: course })),
+    ]);
 
     // 导入的课如果排到了当前课表行数之外，自动把行数补足，避免导入后看不见
     let count: number | null = null;
@@ -85,7 +177,9 @@ export const POST = async (request: Request) => {
       });
     }
 
-    return jsonOk({ created: created.length, skipped, overlapped, count });
+    const createdCourses = created.slice(1) as { id: string }[];
+
+    return jsonOk({ created: createdCourses.length, replaced, skipped, dropped, count });
   } catch (error) {
     return handleRouteError(error);
   }

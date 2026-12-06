@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { WEEKDAYS, defaultPeriod, suggestPeriodTime, type Period } from "@/lib/periods";
 import { CourseDialog, type CourseRecord } from "@/components/course-dialog";
@@ -25,6 +25,18 @@ export function Timetable({ initialCourses, initialPeriods, initialCount }: Prop
   const [periodDraft, setPeriodDraft] = useState<Period | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [autoImport, setAutoImport] = useState(false);
+
+  // 从教务系统登录成功后会被带回 /courses?import=1，这里自动打开导入弹窗并直接读取。
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("import") !== "1") return;
+    // 只在挂载时读一次地址栏，属于一次性初始化
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setImportOpen(true);
+    setAutoImport(true);
+    window.history.replaceState(null, "", "/courses");
+  }, []);
   const router = useRouter();
   const [draft, setDraft] = useState<{
     weekday: number;
@@ -241,7 +253,7 @@ export function Timetable({ initialCourses, initialPeriods, initialCount }: Prop
       </div>
 
       {importOpen ? (
-        <ImportDialog onClose={() => setImportOpen(false)} onImported={reloadFromServer} />
+        <ImportDialog autoStart={autoImport} onClose={() => { setImportOpen(false); setAutoImport(false); }} onImported={reloadFromServer} />
       ) : null}
 
       {draft ? (

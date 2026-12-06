@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { weekdayLabel } from "@/lib/jwxt/parse-schedule";
+import { parseSchedule } from "@/lib/jwxt/parse-schedule";
 
 type PreviewCourse = {
   name: string;
@@ -18,7 +19,11 @@ type Step = "form" | "preview";
 type Props = {
   onClose: () => void;
   onImported: () => Promise<void> | void;
+  /** 从教务系统登录回来时自动打开（地址栏带 ?import=1） */
+  autoStart?: boolean;
 };
+
+const LOGIN_URL = "https://jw.qlu.edu.cn/";
 
 const ICON = (
   <svg viewBox="0 0 24 24" aria-hidden className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8}>
@@ -29,108 +34,93 @@ const ICON = (
 
 export function ImportDialog({ onClose, onImported }: Props) {
   const [step, setStep] = useState<Step>("form");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewCourse[]>([]);
   const [existing, setExisting] = useState<{ weekday: number; startPeriod: number; endPeriod: number }[]>([]);
   const [sourceUrl, setSourceUrl] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
-  const urlRef = useRef<HTMLInputElement>(null);
+  const [raw, setRaw] = useState("");
+  const [showRaw, setShowRaw] = useState(false);
+  const [fileName, setFileName] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  // 和已有课表（或这批里前一门）时间重叠的课，导入时跳过
-  const blocked = new Set<number>();
+  // 导入优先：和已有课时间重叠的格子会被这次导入覆盖；导入表里空着的格子保持原样
+  const overwrites = new Set<number>();
   preview.forEach((course, index) => {
-    const clashes =
-      existing.some(
-        (item) =>
-          item.weekday === course.weekday &&
-          item.startPeriod <= course.endPeriod &&
-          item.endPeriod >= course.startPeriod,
-      ) ||
-      preview.some(
-        (other, otherIndex) =>
-          otherIndex < index &&
-          !blocked.has(otherIndex) &&
-          other.weekday === course.weekday &&
-          other.startPeriod <= course.endPeriod &&
-          other.endPeriod >= course.startPeriod,
-      );
-    if (clashes) blocked.add(index);
+    const clashes = existing.some(
+      (item) =>
+        item.weekday === course.weekday &&
+        item.startPeriod <= course.endPeriod &&
+        item.endPeriod >= course.startPeriod,
+    );
+    if (clashes) overwrites.add(index);
   });
-  const usable = preview.filter((_, index) => !blocked.has(index));
-  const skippedCount = preview.length - usable.length;
-
-  useEffect(() => {
-    urlRef.current?.focus();
-  }, []);
+  const usable = preview;
+  const overwriteCount = overwrites.size;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !loading && !saving) onClose();
+      if (event.key === "Escape" && !saving) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [loading, saving, onClose]);
+  }, [saving, onClose]);
 
-  async function handleFetch(event: React.FormEvent) {
-    event.preventDefault();
-    if (loading) return;
+  async function applyPreview(courses: PreviewCourse[], source: string, extraWarnings: string[] = []) {
+    if (!courses.length) {
+      setError("没读到课程。确认一下保存的是课表页，而且这个学期已经排了课。");
+      return;
+    }
+    const current = await fetch("/api/courses")
+      .then((response) => response.json())
+      .catch(() => null);
+    setExisting(
+      Array.isArray(current?.data)
+        ? (current.data as { weekday: number; startPeriod: number; endPeriod: number }[])
+        : [],
+    );
+    setPreview(courses);
+    setSourceUrl(source);
+    setWarnings(extraWarnings);
     setError(null);
+    setStep("preview");
+  }
 
-    if (!baseUrl.trim()) {
-      setError("先填教务系统的网址，例如 https://jw.example.edu.cn");
-      return;
-    }
-    if (!username.trim()) {
-      setError("填一下学号");
-      return;
-    }
-    if (!password) {
-      setError("填一下教务系统密码");
-      return;
-    }
+  function toPreviewCourses(html: string) {
+    return parseSchedule(html).map((course) => ({
+      name: course.name,
+      weekday: course.weekday,
+      startPeriod: course.startPeriod,
+      endPeriod: course.endPeriod,
+      weeks: course.weeks,
+      room: course.room,
+      teacher: course.teacher,
+    }));
+  }
 
-    setLoading(true);
+  async function handleFile(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setFileName(file.name);
     try {
-      const response = await fetch("/api/courses/import/jwxt", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ baseUrl: baseUrl.trim(), username: username.trim(), password }),
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        setError(body?.error?.message ?? "导入失败，再试一次");
-        return;
-      }
-      const data = body?.data as { courses?: PreviewCourse[]; sourceUrl?: string; warnings?: string[] };
-      const courses = data?.courses ?? [];
-      if (!courses.length) {
-        setError("登录成功，但没读到课程。可以确认一下学期是否已排课");
-        return;
-      }
-      // 顺手读一下现有课表，用来在预览里标出会重叠的课
-      const current = await fetch("/api/courses")
-        .then((response) => response.json())
-        .catch(() => null);
-      setExisting(
-        Array.isArray(current?.data)
-          ? (current.data as { weekday: number; startPeriod: number; endPeriod: number }[])
-          : [],
-      );
-
-      setPreview(courses);
-      setSourceUrl(data?.sourceUrl ?? "");
-      setWarnings(data?.warnings ?? []);
-      setPassword("");
-      setStep("preview");
+      const html = await file.text();
+      await applyPreview(toPreviewCourses(html), file.name);
     } catch {
-      setError("请求没发出去，检查一下网络");
-    } finally {
-      setLoading(false);
+      setError("这个文件读不了，换一个保存下来的 .html 试试");
+    }
+  }
+
+  async function handlePaste() {
+    setError(null);
+    if (!raw.trim()) {
+      setError("先粘贴课表网页的源码");
+      return;
+    }
+    try {
+      await applyPreview(toPreviewCourses(raw), "粘贴的网页");
+    } catch {
+      setError("这段内容解析不了，确认复制的是课表页面的完整源码");
     }
   }
 
@@ -171,10 +161,10 @@ export function ImportDialog({ onClose, onImported }: Props) {
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-zinc-500">
               {step === "form"
-                ? "登录学校教务系统，读取当前学期的课表。"
-                : `从教务系统读到 ${preview.length} 门课，${
-                    skippedCount ? `其中 ${skippedCount} 门和已有课重叠会跳过，` : ""
-                  }确认后写进课表。`}
+                ? "在你自己的浏览器里登录教务系统，把课表页保存下来，再选这个文件。"
+                : `读到 ${preview.length} 门课，${
+                    overwriteCount ? `其中 ${overwriteCount} 门会覆盖原有的课，` : ""
+                  }导入表里空着的格子保持原样。`}
             </p>
           </div>
           <button
@@ -190,55 +180,37 @@ export function ImportDialog({ onClose, onImported }: Props) {
         </div>
 
         {step === "form" ? (
-          <form onSubmit={handleFetch} className="mt-6">
-            <label className="block text-xs font-semibold text-zinc-600" htmlFor="jwxt-url">
-              教务系统地址
-            </label>
-            <input
-              id="jwxt-url"
-              ref={urlRef}
-              value={baseUrl}
-              onChange={(event) => setBaseUrl(event.target.value)}
-              placeholder="jw.example.edu.cn 或完整登录页地址"
-              autoComplete="off"
-              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-800 outline-none transition focus:border-cyan-300 focus:bg-white focus:ring-2 focus:ring-cyan-100"
-            />
+          <div className="mt-5">
+            <a
+              href={LOGIN_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-cyan-200 bg-cyan-50/70 px-4 py-3 text-sm font-semibold text-cyan-800 transition hover:border-cyan-300 hover:bg-cyan-100/70"
+            >
+              <span className="flex items-center gap-2">
+                <svg viewBox="0 0 24 24" aria-hidden className="size-4" fill="none" stroke="currentColor" strokeWidth={1.8}>
+                  <path d="M14 4h6v6M20 4l-9 9" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" strokeLinecap="round" />
+                </svg>
+                打开教务系统
+              </span>
+              <span className="text-[11px] font-normal text-cyan-700/70">新标签页登录</span>
+            </a>
 
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-600" htmlFor="jwxt-user">
-                  学号
-                </label>
-                <input
-                  id="jwxt-user"
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  autoComplete="username"
-                  className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-800 outline-none transition focus:border-cyan-300 focus:bg-white focus:ring-2 focus:ring-cyan-100"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-zinc-600" htmlFor="jwxt-pass">
-                  密码
-                </label>
-                <input
-                  id="jwxt-pass"
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="current-password"
-                  className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-800 outline-none transition focus:border-cyan-300 focus:bg-white focus:ring-2 focus:ring-cyan-100"
-                />
-              </div>
-            </div>
+            <ol className="mt-4 space-y-1 text-[11px] leading-relaxed text-zinc-500">
+              <li>1. 在新标签页里用学号密码登录（学校现在统一走身份认证，验证码也在那边填）。</li>
+              <li>2. 进「课表查询」把课表打开，按 Ctrl+S 存成网页（.html），或者用 Ctrl+U 看源码后全选复制。</li>
+              <li>3. 回到这里选文件（或粘贴源码），确认预览后导入。</li>
+            </ol>
 
-            <ul className="mt-4 space-y-1.5 rounded-2xl bg-cyan-50/70 p-3 text-[11px] leading-relaxed text-cyan-900/80">
-              <li>· 需要连着校园网或学校 VPN，教务系统在校外一般打不开。</li>
-              <li>· 账号密码只用于这一次登录，不会存进数据库，也不会上传。</li>
-              <li>· 如果学校登录要验证码，网页版暂时读不了，可以手动加课。</li>
-            </ul>
-
-            <div className="mt-6 flex items-center justify-end gap-3">
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="rounded-full bg-cyan-700 px-5 py-2 text-sm font-semibold text-white transition hover:bg-cyan-800"
+              >
+                选择保存的网页文件
+              </button>
               <button
                 type="button"
                 onClick={onClose}
@@ -246,26 +218,54 @@ export function ImportDialog({ onClose, onImported }: Props) {
               >
                 取消
               </button>
-              <button
-                type="submit"
-                disabled={loading}
-                className="rounded-full bg-cyan-700 px-5 py-2 text-sm font-semibold text-white transition hover:bg-cyan-800 disabled:opacity-60"
-              >
-                {loading ? "正在登录并读取…" : "读取课表"}
-              </button>
             </div>
-          </form>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".html,.htm,text/html"
+              className="hidden"
+              onChange={(event) => void handleFile(event.target.files?.[0])}
+            />
+            {fileName ? <p className="mt-2 text-right text-[11px] text-zinc-400">已选择：{fileName}</p> : null}
+
+            <div className="mt-4 border-t border-zinc-100 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowRaw((value) => !value)}
+                className="text-[11px] font-semibold text-zinc-400 transition hover:text-zinc-600"
+              >
+                {showRaw ? "收起" : "或者直接粘贴网页源码"}
+              </button>
+              {showRaw ? (
+                <div className="mt-2">
+                  <textarea
+                    value={raw}
+                    onChange={(event) => setRaw(event.target.value)}
+                    rows={4}
+                    spellCheck={false}
+                    className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-[11px] leading-relaxed text-zinc-700 outline-none transition focus:border-cyan-300 focus:bg-white focus:ring-2 focus:ring-cyan-100"
+                    placeholder="<html>…"
+                  />
+                  <button
+                    type="button"
+                    onClick={handlePaste}
+                    className="mt-2 rounded-full border border-zinc-200 px-3 py-1.5 text-[11px] font-semibold text-zinc-600 transition hover:border-cyan-300 hover:text-cyan-700"
+                  >
+                    解析这段源码
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
         ) : (
           <div className="mt-5">
-            {sourceUrl ? (
-              <p className="mb-2 truncate text-[11px] text-zinc-400">来源：{sourceUrl}</p>
-            ) : null}
+            {sourceUrl ? <p className="mb-2 truncate text-[11px] text-zinc-400">来源：{sourceUrl}</p> : null}
             <ul className="max-h-72 space-y-1.5 overflow-y-auto rounded-2xl border border-zinc-100 bg-zinc-50/60 p-2">
               {preview.map((course, index) => (
                 <li
                   key={`${course.name}-${course.weekday}-${course.startPeriod}-${index}`}
                   className={`rounded-xl px-3 py-2 shadow-sm ${
-                    blocked.has(index) ? "bg-amber-50/80 ring-1 ring-amber-200" : "bg-white"
+                    overwrites.has(index) ? "bg-amber-50/80 ring-1 ring-amber-200" : "bg-white"
                   }`}
                 >
                   <div className="flex items-baseline justify-between gap-2">
@@ -277,15 +277,13 @@ export function ImportDialog({ onClose, onImported }: Props) {
                   </div>
                   <p className="mt-0.5 truncate text-[11px] text-zinc-500">
                     {[course.weeks, course.teacher, course.room].filter(Boolean).join(" · ") || "没有更多信息"}
-                    {blocked.has(index) ? " · 和已有课重叠，会跳过" : ""}
+                    {overwrites.has(index) ? " · 会覆盖原有的课" : ""}
                   </p>
                 </li>
               ))}
             </ul>
 
-            {warnings.length ? (
-              <p className="mt-2 text-[11px] text-amber-600">{warnings.join("；")}</p>
-            ) : null}
+            {warnings.length ? <p className="mt-2 text-[11px] text-amber-600">{warnings.join("；")}</p> : null}
 
             <div className="mt-5 flex items-center justify-between gap-3">
               <button
@@ -297,7 +295,7 @@ export function ImportDialog({ onClose, onImported }: Props) {
                 }}
                 className="text-sm font-semibold text-zinc-500 transition hover:text-zinc-700"
               >
-                重新填写
+                重新选择
               </button>
               <button
                 type="button"

@@ -40,9 +40,12 @@ npm run dev
 > 节次默认时间在 `src/lib/periods.ts`；在页面上改过的存进 `PeriodTime` 表，点弹窗里的「恢复默认」会删掉那行、回到默认值。
 > 表格最后一行的 ＋ 可以增加节次（12–24 节，总数存 `TimetableSetting` 表）；新加出来的节次默认显示「待设置」，点一下用滚轮选好时间即可。
 > 颜色方面：加课时不选颜色就随机给一种，颜色只影响显示，不限制你怎么选。
-> 右上角「从教务导入」可以登录学校教务系统，直接把当前学期课表读进来：
-> 需要连着校园网或学校 VPN；账号密码只在这次请求里用，不落库；
-> 登录需要验证码的学校暂时读不了，会出现提示。
+> 右上角「从教务导入」不需要在网站里填学号密码：点「打开教务系统」会在新标签页打开学校的教务系统，
+> 你自己登录（学校统一身份认证，验证码也在那边填），进「课表查询」后按 Ctrl+S 存成网页（或 Ctrl+U 复制源码），
+> 回到弹窗选这个文件（或粘贴源码）即可导入。
+> 导入是「覆盖式」的：导入的课表里某个格子上有课，就会顶掉原来那格的课（沿用原来的颜色）；
+> 导入的课表里空着的格子保持原样，不会把你已经排好的课清空。
+> 如果某门课跨多节（比如 2–3 节），它会覆盖这个范围内原有的所有课。
 
 > 首次 `prisma generate` 需要联网下载引擎；如果报 `ECONNRESET`，重跑一次即可。
 
@@ -79,21 +82,24 @@ src/
       goal/route.ts            # GET  读取目标 / PUT 保存 / DELETE 清空
       courses/route.ts         # GET  课程列表 / POST 新建（冲突返回 409）
       courses/[id]/route.ts    # GET / PATCH / DELETE 单节课
-periods/route.ts          # GET  12 节的上下课时间（默认值 + 自定义）
-periods/[index]/route.ts  # PATCH 改某一节时间 / DELETE 恢复默认
+      courses/import/route.ts  # POST 把解析好的课程批量写进课表
+      courses/import/current/route.ts # POST 用浏览器里的登录态读取当前课表
+      periods/route.ts         # GET  各节上下课时间（默认值 + 自定义）
+      periods/[index]/route.ts # PATCH 改某一节时间 / DELETE 恢复默认
       plans/route.ts           # GET  列表 / POST 创建
       plans/[id]/route.ts      # GET / PATCH / DELETE
       plans/[id]/tasks/route.ts# GET / POST 任务
       tasks/[id]/route.ts      # PATCH / DELETE 任务
+    jwglxt/[...path]/route.ts  # 把教务系统 /jwglxt/* 反向代理到本站（用户在里面自己登录）
   components/
     goal-home.tsx      # 首页目标展示 + 四个入口（客户端组件）
     goal-dialog.tsx    # 首次引导 / 修改目标的弹窗与动画
     timetable.tsx      # 课程表网格：点击格子、跨节次合并、点节次改时间、加节次、从教务导入入口
-  add-periods-dialog.tsx  # 增加节次的弹窗
-period-dialog.tsx  # 修改某节上下课时间的弹窗（四个滚轮）
-time-wheel.tsx     # 滚轮选择器组件
+    add-periods-dialog.tsx  # 增加节次的弹窗
+    period-dialog.tsx  # 修改某节上下课时间的弹窗（四个滚轮）
+    time-wheel.tsx     # 滚轮选择器组件
     course-dialog.tsx  # 添加/编辑课程弹窗
-import-dialog.tsx  # 从教务导入课表的弹窗（登录表单 + 预览）
+    import-dialog.tsx  # 从教务导入课表的弹窗（打开教务系统登录 → 读取 → 预览）
   lib/
     prisma.ts          # PrismaClient 单例
     validation.ts      # Zod 校验规则
@@ -104,10 +110,9 @@ import-dialog.tsx  # 从教务导入课表的弹窗（登录表单 + 预览）
     client.ts          # 前端 fetch 封装（可直接复用）
     course-colors.ts   # 课程色板与旧颜色映射
     jwxt/
-      http.ts          # 带 cookie 的会话（手动处理重定向）
+      proxy.ts         # 教务系统反向代理（同源化登录页、Cookie 放宽）
       html.ts          # HTML 表格解析（支持 rowspan/colspan）
       parse-schedule.ts# 从课表 HTML 里解析课程
-      index.ts         # 登录教务系统 → 找到课表页 → 解析
 ```
 
 ## API 一览
@@ -130,7 +135,7 @@ import-dialog.tsx  # 从教务导入课表的弹窗（登录表单 + 预览）
 | POST | `/api/courses` | 新建课程；与已有课程时间重叠返回 409 |
 | PATCH | `/api/courses/:id` | 修改课程（部分字段） |
 | DELETE | `/api/courses/:id` | 删除课程 |
-| POST | `/api/courses/import/jwxt` | 用学号密码登录教务系统，返回解析出的课程（不落库） |
+| POST | `/api/courses/import/current` | 用浏览器里的登录态读取当前课表，返回解析出的课程（不落库） |
 | POST | `/api/courses/import` | 批量写入课程；重叠的课自动跳过 |
 | GET | `/api/periods` | `{ count, periods }`：总节数 + 每节上下课时间 |
 | PATCH | `/api/periods` | 改总节数，body `{ "count": 15 }`（12–24） |
