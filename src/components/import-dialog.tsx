@@ -199,7 +199,7 @@ export function ImportDialog({ onClose, onImported }: Props) {
 
             <ol className="mt-4 space-y-1 text-[11px] leading-relaxed text-zinc-500">
               <li>1. 在新标签页里用学号密码登录（学校现在统一走身份认证，验证码也在那边填）。</li>
-              <li>2. 进「课表查询」把课表打开，按 Ctrl+S 存成网页（.html），或者用 Ctrl+U 看源码后全选复制。</li>
+              <li>2. 进「课表查询」把课表打开（如果页面上有「必修/选修」之类的切换，先切到能看到全部课的视图），按 Ctrl+S 存成网页（.html），或者 Ctrl+U 看源码后全选复制。</li>
               <li>3. 回到这里选文件（或粘贴源码），确认预览后导入。</li>
             </ol>
 

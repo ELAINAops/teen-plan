@@ -66,6 +66,7 @@ async function CourseBoard() {
       }))}
       initialPeriods={periods}
       initialCount={count}
+      initialTermStart={setting?.termStart ? setting.termStart.toISOString().slice(0, 10) : null}
     />
   );
 }

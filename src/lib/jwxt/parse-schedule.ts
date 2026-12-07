@@ -56,13 +56,23 @@ function periodRangeOf(text: string): { start: number; end: number } | null {
 }
 
 function normalizeWeeks(text: string): string | null {
-  const compact = text.replace(/\s+/g, "");
-  const match = compact.match(/(\d{1,2}(?:\s*[-–~,，、]\s*\d{1,2})*)\s*周/);
-  if (!match) return null;
+  const compact = text.replace(/\s+/g, "").replace(/[—–~～至]/g, "-");
   const odd = compact.includes("单周") || /\(\s*单\s*\)/.test(compact) || compact.includes("单)");
   const even = compact.includes("双周") || /\(\s*双\s*\)/.test(compact) || compact.includes("双)");
+
+  // 一门课可能分好几段：「3-6周,8-18周」「1-8周、10-16周」「1,3,5周」
+  // 以「周」切开，取每段结尾的数字串，再拼起来。
+  const groups: string[] = [];
+  const parts = compact.split("周");
+  for (let index = 0; index < parts.length - 1; index += 1) {
+    const tail = parts[index].match(/[\d,\-、，]+$/)?.[0] ?? "";
+    const cleaned = tail.replace(/^[,、，-]+/, "").replace(/[,、，]/g, "、");
+    if (/\d/.test(cleaned)) groups.push(cleaned);
+  }
+  if (!groups.length) return null;
+
   const suffix = odd ? " 单周" : even ? " 双周" : "";
-  return `${match[1].replace(/[–~]/g, "-")}周${suffix}`;
+  return `${groups.join("、")}周${suffix}`;
 }
 
 /** 把单元格里的一行行文字拆成 课程名 / 周次 / 教师 / 地点。 */
@@ -141,60 +151,194 @@ export function parseSchedule(html: string): ParsedCourse[] {
   const courses = new Map<string, ParsedCourse>();
 
   for (const table of tables) {
-    const header = findHeader(table);
-    if (!header) continue;
+    parseGridTable(table, courses);
+  }
 
-    const seen = new Set<string>();
-    let inferredPeriod = 0;
-
-    for (let rowIndex = header.rowIndex + 1; rowIndex < table.grid.length; rowIndex += 1) {
-      const row = table.grid[rowIndex] ?? [];
-      const first = row.find((cell) => cell);
-      const range = first ? periodRangeOf(first.text) : null;
-      if (range) inferredPeriod = range.start;
-      const startPeriod = range?.start ?? Math.min(inferredPeriod + 1, 24);
-      const endPeriodFromRow = range?.end ?? startPeriod;
-      if (!range) inferredPeriod = startPeriod;
-
-      for (const [col, weekday] of header.columns) {
-        const cell = row[col];
-        if (!cell || cell === first) continue;
-        if (cell.row !== rowIndex) continue; // 只处理从本行开始、且不是别行跨下来的格
-        const key = cellKey(cell);
-        if (seen.has(key)) continue;
-        seen.add(key);
-
-        const parsed = parseCellLines(cell.lines);
-        if (!parsed) continue;
-        if (/^(星期|周|节次|时间|课程表)/.test(parsed.name)) continue;
-
-        const start = startPeriod;
-        const end = Math.min(
-          Math.max(endPeriodFromRow, start + cell.rowspan - 1),
-          24,
-        );
-        const id = `${parsed.name}|${weekday}|${start}|${end}`;
-        const existing = courses.get(id);
-        if (existing) {
-          if (parsed.weeks && existing.weeks && !existing.weeks.includes(parsed.weeks)) {
-            existing.weeks = `${existing.weeks}、${parsed.weeks}`;
-          }
-          continue;
-        }
-
-        courses.set(id, {
-          ...parsed,
-          weekday,
-          startPeriod: start,
-          endPeriod: end,
-        });
-      }
-    }
+  // 有些学校（尤其是慕课 / 自选课 / 实践环节）把课放在下面一张「课程列表」里：
+  // 课程名称 | 教师 | 周次 | 节次 | 地点，没有周一到周日的表头，单独解析一遍。
+  for (const table of tables) {
+    parseListTable(table, courses);
   }
 
   return [...courses.values()].sort(
     (a, b) => a.weekday - b.weekday || a.startPeriod - b.startPeriod || a.name.localeCompare(b.name),
   );
+}
+
+function addCourse(courses: Map<string, ParsedCourse>, course: ParsedCourse) {
+  const id = `${course.name}|${course.weekday}|${course.startPeriod}|${course.endPeriod}`;
+  const existing = courses.get(id);
+  if (existing) {
+    if (course.weeks && existing.weeks && !existing.weeks.includes(course.weeks)) {
+      existing.weeks = `${existing.weeks}、${course.weeks}`;
+    } else if (course.weeks && !existing.weeks) {
+      existing.weeks = course.weeks;
+    }
+    if (!existing.teacher && course.teacher) existing.teacher = course.teacher;
+    if (!existing.room && course.room) existing.room = course.room;
+    return;
+  }
+  courses.set(id, course);
+}
+
+function parseGridTable(table: Table, courses: Map<string, ParsedCourse>) {
+  const header = findHeader(table);
+  if (!header) return;
+
+  const seen = new Set<string>();
+  let inferredPeriod = 0;
+
+  for (let rowIndex = header.rowIndex + 1; rowIndex < table.grid.length; rowIndex += 1) {
+    const row = table.grid[rowIndex] ?? [];
+    const first = row.find((cell) => cell);
+    const range = first ? periodRangeOf(first.text) : null;
+    if (range) inferredPeriod = range.start;
+    const startPeriod = range?.start ?? Math.min(inferredPeriod + 1, 24);
+    const endPeriodFromRow = range?.end ?? startPeriod;
+    if (!range) inferredPeriod = startPeriod;
+
+    for (const [col, weekday] of header.columns) {
+      const cell = row[col];
+      if (!cell || cell === first) continue;
+      if (cell.row !== rowIndex) continue; // 只处理从本行开始、且不是别行跨下来的格
+      const key = cellKey(cell);
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const parsed = parseCellLines(cell.lines);
+      if (!parsed) continue;
+      if (/^(星期|周|节次|时间|课程表)/.test(parsed.name)) continue;
+
+      const start = startPeriod;
+      const end = Math.min(Math.max(endPeriodFromRow, start + cell.rowspan - 1), 24);
+
+      addCourse(courses, {
+        ...parsed,
+        weekday,
+        startPeriod: start,
+        endPeriod: end,
+      });
+    }
+  }
+}
+
+const LIST_HEADERS = {
+  name: /(课程名称|课程名|课程|教学班)/,
+  weeks: /(周次|周数|上课周|起止周)/,
+  time: /(节次|时间|上课时间|上课节次)/,
+  day: /(星期|周几|上课日|上课星期)/,
+  room: /(教室|地点|上课地点|场地)/,
+  teacher: /(教师|老师|任课)/,
+};
+
+/** 「课程列表」式表格：没有星期表头，靠「节次/时间」列里的「周一第1-2节」定位。 */
+function parseListTable(table: Table, courses: Map<string, ParsedCourse>) {
+  type Columns = {
+    name?: number;
+    weeks?: number;
+    time?: number;
+    day?: number;
+    room?: number;
+    teacher?: number;
+  };
+  let headerRow = -1;
+  let columns: Columns | null = null;
+
+  for (let rowIndex = 0; rowIndex < Math.min(table.grid.length, 6); rowIndex += 1) {
+    const row = table.grid[rowIndex] ?? [];
+    const found: Columns = {};
+    row.forEach((cell, col) => {
+      if (!cell) return;
+      const text = cell.text;
+      if (found.name === undefined && LIST_HEADERS.name.test(text) && !LIST_HEADERS.time.test(text)) {
+        found.name = col;
+        return;
+      }
+      if (found.time === undefined && LIST_HEADERS.time.test(text)) {
+        found.time = col;
+        return;
+      }
+      if (found.day === undefined && LIST_HEADERS.day.test(text)) {
+        found.day = col;
+        return;
+      }
+      if (found.weeks === undefined && LIST_HEADERS.weeks.test(text)) {
+        found.weeks = col;
+        return;
+      }
+      if (found.room === undefined && LIST_HEADERS.room.test(text)) {
+        found.room = col;
+        return;
+      }
+      if (found.teacher === undefined && LIST_HEADERS.teacher.test(text)) {
+        found.teacher = col;
+      }
+    });
+    const score = Object.keys(found).length;
+    if (score >= 2 && (found.time !== undefined || found.day !== undefined)) {
+      headerRow = rowIndex;
+      columns = found;
+      break;
+    }
+  }
+
+  if (!columns || headerRow < 0) return;
+
+  for (let rowIndex = headerRow + 1; rowIndex < table.grid.length; rowIndex += 1) {
+    const row = table.grid[rowIndex] ?? [];
+    const cellAt = (index?: number) => (index === undefined ? null : row[index] ?? null);
+    if (columns.name === undefined) continue;
+
+    const nameCell = cellAt(columns.name);
+    const name = (nameCell?.lines[0] ?? nameCell?.text ?? "").trim();
+    if (!name || /^(合计|备注|说明|课程名称)/.test(name)) continue;
+
+    const timeText = cellAt(columns.time)?.text ?? "";
+    const dayText = cellAt(columns.day)?.text ?? "";
+    const weeksText = cellAt(columns.weeks)?.text ?? "";
+    const weeks = normalizeWeeks(weeksText) ?? (weeksText ? weeksText.replace(/\s+/g, "") : null);
+    const room = cellAt(columns.room)?.text ?? null;
+    const teacher = cellAt(columns.teacher)?.text ?? null;
+
+    // 一行里可能写了多个上课时间：「周一第1-2节、周三第3-4节」
+    const slots = timeText.split(/[，,、;；/]/).map((part) => part.trim()).filter(Boolean);
+    const targets = slots.length ? slots : [timeText];
+
+    let added = false;
+    for (const slot of targets) {
+      const weekday = weekdayOf(slot) ?? weekdayOf(dayText);
+      const range = periodRangeOf(slot);
+      if (!weekday || !range) continue;
+      addCourse(courses, {
+        name,
+        weekday,
+        startPeriod: range.start,
+        endPeriod: range.end,
+        weeks,
+        room,
+        teacher,
+      });
+      added = true;
+    }
+
+    // 只有星期列、节次写在别的列里时，退回整行文本推断
+    if (!added) {
+      const rowText = row.filter(Boolean).map((cell) => cell!.text).join(" ");
+      const weekday = weekdayOf(rowText);
+      const range = periodRangeOf(rowText);
+      if (weekday && range) {
+        addCourse(courses, {
+          name,
+          weekday,
+          startPeriod: range.start,
+          endPeriod: range.end,
+          weeks,
+          room,
+          teacher,
+        });
+      }
+    }
+  }
 }
 
 export function weekdayLabel(weekday: number): string {

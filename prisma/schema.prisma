@@ -86,10 +86,12 @@ model PeriodTime {
   endMin    Int
   updatedAt DateTime @updatedAt
 }
-/// 课程表的全局设置（单例）：目前只有一天有几节课
+/// 课程表的全局设置（单例）：一天几节课 + 学期第一周的周一（用来按周/日历查课表）
 model TimetableSetting {
-  id          String   @id @default("current")
+  id          String    @id @default("current")
   /// 一天排几节，默认 12，最少 12 最多 24
-  periodCount Int      @default(12)
-  updatedAt   DateTime @updatedAt
+  periodCount Int       @default(12)
+  /// 学期第一周的周一（当天 00:00），用来把「3-15 周」换算成具体日期
+  termStart   DateTime?
+  updatedAt   DateTime  @updatedAt
 }
