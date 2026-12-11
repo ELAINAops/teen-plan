@@ -33,6 +33,8 @@ export const taskInputSchema = z.object({
 export const createPlanSchema = z.object({
   title: z.string().trim().min(1, "计划标题不能为空").max(80, "计划标题最多 80 字"),
   description: optionalText(500),
+  /** plan = 普通任务计划；finance = 财务报表 */
+  kind: z.enum(["plan", "finance"]).default("plan"),
   category: z.enum(PLAN_CATEGORIES).default("study"),
   targetDate: optionalDate,
   tasks: z.array(taskInputSchema).max(50, "一次最多创建 50 个任务").optional(),
@@ -112,3 +114,25 @@ export const periodTimeSchema = z
 export const periodCountSchema = z.object({
   count: z.coerce.number().int().min(12, "最少 12 节").max(24, "最多 24 节"),
 });
+/** 财务报表的备注：允许 null 表示「清空」，空字符串也按清空处理 */
+const financeNote = z
+  .string()
+  .trim()
+  .max(40)
+  .nullish()
+  .transform((value) => (value && value.length > 0 ? value : null));
+
+/** 财务报表里记一笔收入或支出，金额按「分」存 */
+export const financeEntrySchema = z.object({
+  kind: z.enum(["income", "expense"]),
+  amountCents: z.coerce
+    .number()
+    .int()
+    .positive("金额要大于 0")
+    .max(100_000_000, "金额太大了"),
+  note: financeNote,
+  /** 这笔钱发生的日期（只精确到天，前端传 YYYY-MM-DD 中午的 UTC 时间） */
+  occurredAt: z.coerce.date().optional(),
+});
+
+export type FinanceEntryInput = z.infer<typeof financeEntrySchema>;

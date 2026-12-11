@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { buildPeriods, MIN_PERIODS } from "@/lib/periods";
@@ -10,28 +9,11 @@ export const metadata = { title: "课程" };
 
 export default function CoursesPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-6 pb-14 pt-6 sm:pt-8">
+    <main className="mx-auto w-full max-w-7xl px-3 pb-24 pt-4 sm:px-6 sm:pt-6 lg:px-8">
       <Brand />
 
-      <div className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
-            课程表
-          </h1>
-          <p className="mt-2 text-sm text-zinc-500">
-            点任意格子添加一门课，再点已排好的课可以修改或删除。
-          </p>
-        </div>
-        <Link
-          href="/"
-          className="shrink-0 rounded-full border border-cyan-200 bg-white px-4 py-2 text-sm font-semibold text-cyan-700 transition hover:border-cyan-400 hover:bg-cyan-50 hover:text-cyan-800"
-        >
-          ← 回到我的目标
-        </Link>
-      </div>
-
-      <div className="mt-8">
-        <Suspense fallback={<div className="h-72 animate-pulse rounded-3xl bg-zinc-100" />}>
+      <div className="mt-4 sm:mt-6">
+        <Suspense fallback={<div className="h-72 animate-pulse rounded-3xl bg-white/60" />}>
           <CourseBoard />
         </Suspense>
       </div>

@@ -20,6 +20,8 @@ type Props = {
   weekday: number;
   startPeriod: number;
   course?: CourseRecord;
+  /** 从右上角 ＋ 打开的：星期也能改 */
+  weekdayEditable?: boolean;
   periods: Period[];
   onClose: () => void;
   onSaved: (course: CourseRecord) => void;
@@ -30,6 +32,7 @@ export function CourseDialog({
   weekday,
   startPeriod,
   course,
+  weekdayEditable = false,
   periods,
   onClose,
   onSaved,
@@ -39,6 +42,7 @@ export function CourseDialog({
   const [weeks, setWeeks] = useState(course?.weeks ?? "");
   const [room, setRoom] = useState(course?.room ?? "");
   const [teacher, setTeacher] = useState(course?.teacher ?? "");
+  const [weekdayValue, setWeekdayValue] = useState(course?.weekday ?? weekday);
   const [from, setFrom] = useState(course?.startPeriod ?? startPeriod);
   const [to, setTo] = useState(course?.endPeriod ?? startPeriod);
   // 用户不挑颜色时随机给一个；挑了就用用户挑的，不做任何限制
@@ -77,7 +81,7 @@ export function CourseDialog({
     try {
       const payload = {
         name: name.trim(),
-        weekday,
+        weekday: weekdayValue,
         startPeriod: from,
         endPeriod: to,
         weeks: weeks.trim() || undefined,
@@ -139,7 +143,7 @@ export function CourseDialog({
               {course ? "编辑课程" : "添加课程"}
             </h2>
             <p className="mt-1 text-xs text-zinc-400">
-              {WEEKDAYS.find((day) => day.value === weekday)?.label ?? ""} ·{" "}
+              {WEEKDAYS.find((day) => day.value === weekdayValue)?.label ?? ""} ·{" "}
               {from === to ? `第 ${from} 节` : `第 ${from}–${to} 节`}
             </p>
           </div>
@@ -175,8 +179,23 @@ export function CourseDialog({
             />
           </Field>
 
-          <Field label="节数">
-            <div className="flex items-center gap-3">
+          <Field label={weekdayEditable ? "位置（星期 · 节次）" : "节数"}>
+            <div className="flex flex-col gap-2">
+              {weekdayEditable ? (
+                <select
+                  value={weekdayValue}
+                  onChange={(event) => setWeekdayValue(Number(event.target.value))}
+                  aria-label="星期"
+                  className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-cyan-400 focus:ring-4 focus:ring-cyan-100"
+                >
+                  {WEEKDAYS.map((day) => (
+                    <option key={day.value} value={day.value}>
+                      {day.label}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <div className="flex items-center gap-3">
               <select
                 value={from}
                 onChange={(event) => {
@@ -204,6 +223,7 @@ export function CourseDialog({
                   </option>
                 ))}
               </select>
+              </div>
             </div>
           </Field>
 

@@ -1,0 +1,19 @@
+[Unit]
+Description=TEEN PLAN (Next.js)
+After=network.target
+
+[Service]
+Type=simple
+User=teenplan
+Group=teenplan
+WorkingDirectory=/var/www/teen-plan
+Environment=NODE_ENV=production
+Environment=PORT=3000
+EnvironmentFile=/var/www/teen-plan/.env
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=3
+# 日志走 journald：journalctl -u teen-plan -f
+
+[Install]
+WantedBy=multi-user.target

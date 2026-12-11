@@ -5,10 +5,14 @@ export function SectionPlaceholder({
   emoji,
   title,
   note,
+  backHref = "/",
+  backLabel = "← 回到我的目标",
 }: {
   emoji: string;
   title: string;
   note: string;
+  backHref?: string;
+  backLabel?: string;
 }) {
   return (
     <main className="relative isolate flex min-h-dvh flex-col overflow-hidden">
@@ -26,10 +30,10 @@ export function SectionPlaceholder({
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-zinc-500">{note}</p>
           <Link
-            href="/"
+            href={backHref}
             className="mt-8 inline-flex items-center gap-2 rounded-full border border-cyan-200 bg-white px-5 py-2.5 text-sm font-semibold text-cyan-700 shadow-sm transition hover:border-cyan-400 hover:bg-cyan-50 hover:text-cyan-800"
           >
-            ← 回到我的目标
+            {backLabel}
           </Link>
         </div>
       </section>

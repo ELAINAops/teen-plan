@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { WEEKDAYS, defaultPeriod, suggestPeriodTime, type Period } from "@/lib/periods";
 import {
@@ -47,6 +48,20 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
   const [termDraft, setTermDraft] = useState("");
   // 周视图 / 日历视图
   const [mode, setMode] = useState<"week" | "calendar">("week");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // 点空白处收起右上角菜单
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [menuOpen]);
 
   // 从教务系统登录成功后会被带回 /courses?import=1，这里自动打开导入弹窗并直接读取。
   useEffect(() => {
@@ -70,6 +85,8 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
     weekday: number;
     period: number;
     course?: CourseRecord;
+    /** 从右上角 ＋ 打开的：星期可以自由选 */
+    fromAdd?: boolean;
   } | null>(null);
 
   const week = termStart && anchorMonday ? weekOfDay(termStart, anchorMonday) : null;
@@ -167,6 +184,24 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
     router.refresh();
   }, [router]);
 
+  const today = todayISO();
+  const todayWeekday = new Date(`${today}T12:00:00.000Z`).getUTCDay() || 7;
+  const todayName = WEEKDAYS[todayWeekday - 1]?.label ?? "";
+  const todayDateLabel = today.replaceAll("-", "/");
+  const todayShort = today.slice(5).replace("-", "/");
+  const isCurrentWeek = anchorMonday !== null && anchorMonday === mondayOf(today);
+
+  /** ＋ 按钮：默认在「今天」找一个没课的节次，打开添加课程弹窗 */
+  function openAddCourse() {
+    const busy = new Set<number>();
+    for (const course of visibleCourses) {
+      if (course.weekday !== todayWeekday) continue;
+      for (let index = course.startPeriod; index <= course.endPeriod; index += 1) busy.add(index);
+    }
+    const firstFree = periods.find((item) => !busy.has(item.index))?.index ?? 1;
+    setDraft({ weekday: todayWeekday, period: firstFree, fromAdd: true });
+  }
+
   return (
     <>
       {termStart === null ? (
@@ -191,192 +226,257 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
         </div>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 sm:gap-3">
-        <div className="flex items-center rounded-full border border-cyan-200 bg-white/80 p-1 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => setMode("week")}
-            className={`rounded-full px-3 py-1 transition ${
-              mode === "week" ? "bg-cyan-700 text-white" : "text-cyan-800 hover:bg-cyan-50"
-            }`}
-          >
-            周视图
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("calendar")}
-            className={`rounded-full px-3 py-1 transition ${
-              mode === "calendar" ? "bg-cyan-700 text-white" : "text-cyan-800 hover:bg-cyan-50"
-            }`}
-          >
-            日历
-          </button>
-        </div>
-
-        {mode === "week" && anchorMonday ? (
-          <>
-            <div className="flex items-center gap-1 rounded-full border border-cyan-200 bg-white/80 p-1">
-              <button
-                type="button"
-                onClick={() => setAnchorMonday((prev) => (prev ? addDays(prev, -7) : prev))}
-                aria-label="上一周"
-                className="flex size-7 items-center justify-center rounded-full text-cyan-800 transition hover:bg-cyan-50"
-              >
-                ‹
-              </button>
-              <button
-                type="button"
-                onClick={() => setAnchorMonday((prev) => (prev ? addDays(prev, 7) : prev))}
-                aria-label="下一周"
-                className="flex size-7 items-center justify-center rounded-full text-cyan-800 transition hover:bg-cyan-50"
-              >
-                ›
-              </button>
-            </div>
-
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-cyan-900">
-                {week === null ? "全部课程" : week >= 1 ? `第 ${week} 周` : "开学前"}
-                <span className="ml-2 text-[11px] font-normal text-cyan-700/70">{formatWeekRange(anchorMonday)}</span>
-              </p>
-              {hiddenCount > 0 ? (
-                <p className="text-[11px] text-cyan-700/60">
-                  {week !== null && week < 1 ? (
-                    "开学前，这一周没有课"
-                  ) : (
-                    <>
-                      另有 {hiddenCount} 门课不在这一周：
-                      {hiddenCourses.slice(0, 4).map((course, index) => (
-                        <span key={course.id}>
-                          {index > 0 ? "、" : ""}
-                          <button
-                            type="button"
-                            onClick={() => jumpToCourseWeek(course)}
-                            title={course.weeks ? `${course.name}（${course.weeks}）` : course.name}
-                            className="underline decoration-dotted underline-offset-2 transition hover:text-cyan-800"
-                          >
-                            {course.name}
-                          </button>
-                          {course.weeks ? `（${course.weeks}）` : ""}
-                        </span>
-                      ))}
-                      {hiddenCourses.length > 4 ? ` 等 ${hiddenCourses.length} 门` : ""}
-                    </>
-                  )}
-                </p>
+      <header className="relative">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              {mode === "week" ? (
+                <button
+                  type="button"
+                  onClick={() => setAnchorMonday((prev) => (prev ? addDays(prev, -7) : prev))}
+                  aria-label="上一周"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-lg text-cyan-800 transition hover:bg-white/70"
+                >
+                  ‹
+                </button>
+              ) : null}
+              <h1 className="truncate text-xl font-black tracking-tight text-cyan-950 sm:text-2xl">
+                {mode === "calendar"
+                  ? "日历"
+                  : week === null
+                    ? "全部课程"
+                    : week >= 1
+                      ? `第 ${week} 周`
+                      : "开学前"}
+                {mode === "week" ? (
+                  <span className="ml-2 text-sm font-bold text-cyan-700 sm:text-base">{todayName}</span>
+                ) : null}
+              </h1>
+              {mode === "week" ? (
+                <button
+                  type="button"
+                  onClick={() => setAnchorMonday((prev) => (prev ? addDays(prev, 7) : prev))}
+                  aria-label="下一周"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-lg text-cyan-800 transition hover:bg-white/70"
+                >
+                  ›
+                </button>
               ) : null}
             </div>
+            {mode === "week" ? (
+              <p className="mt-0.5 pl-10 text-[11px] tabular-nums text-cyan-700/70 sm:text-xs">
+                {anchorMonday ? (
+                  <>
+                    <span className="hidden sm:inline">{formatWeekRange(anchorMonday)} · </span>
+                    {`今天 ${todayShort}`}
+                  </>
+                ) : (
+                  todayDateLabel
+                )}
+              </p>
+            ) : null}
+          </div>
 
-            <div className="ml-auto flex items-center gap-2">
-              <input
-                type="date"
-                value={anchorMonday}
-                onChange={(event) => {
-                  if (event.target.value) setAnchorMonday(mondayOf(event.target.value));
-                }}
-                aria-label="按日期查看课表"
-                className="rounded-full border border-cyan-200 bg-white/80 px-3 py-1.5 text-xs text-zinc-600 outline-none transition hover:border-cyan-300 focus:border-cyan-400"
-              />
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <IconButton label="添加课程" onClick={openAddCourse}>
+              <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+            </IconButton>
+            <IconButton label="导入课表" onClick={() => setImportOpen(true)}>
+              <path d="M12 4v10m0 0-3.5-3.5M12 14l3.5-3.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M5 16.5V19h14v-2.5" strokeLinecap="round" strokeLinejoin="round" />
+            </IconButton>
+
+            <IconButton
+              label="课程表设置"
+              active={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
+            >
+              <circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" />
+              <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+              <circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" />
+            </IconButton>
+          </div>
+        </div>
+
+        {menuOpen ? (
+          <div
+            ref={menuRef}
+            className="absolute right-0 top-full z-40 mt-2 w-72 rounded-2xl border border-cyan-200 bg-white p-3 text-left shadow-xl shadow-cyan-900/10"
+          >
+            <p className="text-[11px] font-semibold text-cyan-700/70">视图</p>
+            <div className="mt-1 flex rounded-full bg-cyan-50 p-1 text-xs font-semibold">
               <button
                 type="button"
-                onClick={() => {
-                  const today = todayISO();
-                  setAnchorMonday(termStart ? mondayOfWeek(termStart, weekOfDay(termStart, today)) : mondayOf(today));
-                }}
-                className="rounded-full border border-cyan-200 bg-white/80 px-3 py-1.5 text-xs font-semibold text-cyan-800 transition hover:border-cyan-300 hover:bg-white"
+                onClick={() => setMode("week")}
+                className={`flex-1 rounded-full px-3 py-1.5 transition ${
+                  mode === "week" ? "bg-cyan-700 text-white" : "text-cyan-800 hover:bg-white"
+                }`}
               >
-                回到本周
+                周视图
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("calendar")}
+                className={`flex-1 rounded-full px-3 py-1.5 transition ${
+                  mode === "calendar" ? "bg-cyan-700 text-white" : "text-cyan-800 hover:bg-white"
+                }`}
+              >
+                日历
               </button>
             </div>
-          </>
-        ) : null}
 
-        <button
-          type="button"
-          onClick={() => setImportOpen(true)}
-          className="flex items-center gap-1.5 rounded-full border border-cyan-300 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-cyan-800 transition hover:border-cyan-400 hover:bg-white"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2}>
-            <path d="M12 4v10m0 0-3.5-3.5M12 14l3.5-3.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M5 16.5V19h14v-2.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          从教务导入
-        </button>
-      </div>
+            {mode === "week" ? (
+              <>
+                <p className="mt-3 text-[11px] font-semibold text-cyan-700/70">跳到某一天</p>
+                <input
+                  type="date"
+                  value={anchorMonday ?? ""}
+                  onChange={(event) => {
+                    if (event.target.value) setAnchorMonday(mondayOf(event.target.value));
+                  }}
+                  aria-label="按日期查看课表"
+                  className="mt-1 w-full rounded-xl border border-cyan-200 px-3 py-1.5 text-xs text-zinc-700 outline-none focus:border-cyan-400"
+                />
+
+                <p className="mt-3 text-[11px] font-semibold text-cyan-700/70">学期第一周的周一</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <input
+                    type="date"
+                    value={termStart ?? termDraft}
+                    onChange={(event) => setTermDraft(event.target.value)}
+                    aria-label="学期第一周的周一"
+                    className="min-w-0 flex-1 rounded-xl border border-cyan-200 px-3 py-1.5 text-xs text-zinc-700 outline-none focus:border-cyan-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void saveTerm(termDraft)}
+                    disabled={termSaving || !termDraft}
+                    className="rounded-full bg-cyan-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-cyan-800 disabled:opacity-60"
+                  >
+                    {termSaving ? "保存中…" : "保存"}
+                  </button>
+                </div>
+                {termError ? <p className="mt-1 text-[11px] text-red-500">{termError}</p> : null}
+              </>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => {
+                setAnchorMonday(termStart ? mondayOfWeek(termStart, weekOfDay(termStart, today)) : mondayOf(today));
+                setMenuOpen(false);
+              }}
+              className="mt-3 w-full rounded-full border border-cyan-200 px-3 py-1.5 text-xs font-semibold text-cyan-800 transition hover:bg-cyan-50"
+            >
+              回到本周
+            </button>
+          </div>
+        ) : null}
+      </header>
+
+      {mode === "week" && hiddenCount > 0 ? (
+        <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-cyan-700/60 sm:line-clamp-none">
+          {week !== null && week < 1 ? (
+            "开学前，这一周没有课"
+          ) : (
+            <>
+              另有 {hiddenCount} 门课不在这一周：
+              {hiddenCourses.slice(0, 4).map((course, index) => (
+                <span key={course.id}>
+                  {index > 0 ? "、" : ""}
+                  <button
+                    type="button"
+                    onClick={() => jumpToCourseWeek(course)}
+                    title={course.weeks ? `${course.name}（${course.weeks}）` : course.name}
+                    className="underline decoration-dotted underline-offset-2 transition hover:text-cyan-800"
+                  >
+                    {course.name}
+                  </button>
+                  {course.weeks ? `（${course.weeks}）` : ""}
+                </span>
+              ))}
+              {hiddenCourses.length > 4 ? ` 等 ${hiddenCourses.length} 门` : ""}
+            </>
+          )}
+        </p>
+      ) : null}
 
       {mode === "week" ? (
-        <div className="rounded-2xl bg-cyan-100/70 p-2.5 sm:p-3.5">
-        <div className="overflow-x-auto rounded-xl border border-cyan-700 bg-white">
-          {/* table-fixed + colgroup：节次列固定宽，其余 7 列平分剩余宽度 */}
-          <table className="w-full min-w-[820px] table-fixed border-collapse text-sm">
-            <colgroup>
-              <col className="w-[88px]" />
-              {WEEKDAYS.map((day) => (
-                <col key={day.value} />
-              ))}
-            </colgroup>
+        <div className="mt-3 overflow-hidden rounded-2xl bg-white/85 ring-1 ring-cyan-200/70 sm:rounded-3xl">
+          <div className="overflow-x-auto">
+            {/* table-fixed + colgroup：节次列固定宽，其余 7 列平分剩余宽度 */}
+            <table className="w-full table-fixed border-collapse text-sm sm:min-w-[760px]">
+              <colgroup>
+                <col className="w-[50px] sm:w-[72px]" />
+                {WEEKDAYS.map((day) => (
+                  <col key={day.value} />
+                ))}
+              </colgroup>
 
-            <thead>
-              <tr>
-                <th className="sticky left-0 z-20 border-b border-l border-cyan-700 border-b-cyan-800 bg-cyan-100 px-2 py-3 text-xs font-semibold text-cyan-800 shadow-[1px_0_0_0_#0e7490]">
-                  节次
-                </th>
-                {WEEKDAYS.map((day) => {
-                  const todayColumn = labels[day.value - 1]?.isToday ?? false;
-                  return (
-                    <th
-                      key={day.value}
-                      className={`border-b px-2 py-3 text-center font-semibold ${
-                        todayColumn
-                          ? "border-t-2 border-t-cyan-700 border-l-2 border-l-cyan-700 border-r-2 border-r-cyan-700 border-b-[3px] border-b-cyan-700 bg-cyan-200"
-                          : "border-l border-l-cyan-700 border-b-cyan-800 bg-cyan-100"
-                      } ${day.weekend ? "text-cyan-800" : "text-cyan-900"}`}
-                    >
-                      <span className="block">{day.label}</span>
-                      {labels[day.value - 1] ? (
+              <thead>
+                <tr>
+                  <th className="sticky left-0 z-20 border-b border-cyan-100 bg-white px-1 py-2 text-center align-middle">
+                    <span className="block text-[10px] font-medium text-cyan-600/70">
+                      {anchorMonday ? `${Number(anchorMonday.slice(5, 7))}月` : ""}
+                    </span>
+                    <span className="block text-[10px] font-medium text-cyan-700/60">节次</span>
+                  </th>
+                  {WEEKDAYS.map((day) => {
+                    const label = labels[day.value - 1];
+                    const todayColumn = label?.isToday ?? false;
+                    const dayNumber = label?.label.match(/(\d+)日/)?.[1] ?? "";
+                    return (
+                      <th
+                        key={day.value}
+                        className={`border-b border-l border-cyan-100 px-1 py-2 text-center align-middle ${
+                          todayColumn ? "bg-cyan-50/60" : ""
+                        }`}
+                      >
                         <span
-                          className={`mt-0.5 block text-[10px] font-normal tabular-nums ${
-                            todayColumn ? "font-semibold text-cyan-800" : "text-cyan-600/75"
+                          className={`block text-[10px] font-medium sm:text-[11px] ${
+                            day.weekend ? "text-cyan-600/70" : "text-cyan-700/80"
                           }`}
                         >
-                          {labels[day.value - 1].label}
+                          {day.label.replace("周", "")}
                         </span>
-                      ) : null}
-                      {todayColumn ? (
-                        <span className="mt-1 inline-block rounded-full bg-cyan-700 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-white">
-                          今天
-                        </span>
-                      ) : null}
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
+                        {label ? (
+                          todayColumn ? (
+                            <span className="mt-1 inline-flex min-w-7 items-center justify-center rounded-lg bg-cyan-900 px-1.5 py-0.5 text-xs font-bold tabular-nums text-white">
+                              {dayNumber}
+                            </span>
+                          ) : (
+                            <span className="mt-1 block text-xs font-semibold tabular-nums text-cyan-900">
+                              {dayNumber}
+                            </span>
+                          )
+                        ) : null}
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
 
             <tbody>
               {periods.map((period) => (
                 <tr key={period.index}>
-                  <th className="sticky left-0 z-20 border-t border-l border-cyan-700 bg-cyan-50/60 p-0 text-center align-middle shadow-[1px_0_0_0_#0e7490]">
+                  <th className="sticky left-0 z-20 border-t border-cyan-100 bg-white p-0 text-center align-middle">
                     <button
                       type="button"
                       onClick={() => setPeriodDraft(period)}
                       title="点击修改这一节的上下课时间"
                       className="group flex h-full w-full flex-col items-center justify-center gap-0.5 px-1 py-1 transition hover:bg-cyan-50"
                     >
-                      <span className="block text-xs font-semibold text-cyan-900 group-hover:text-cyan-600">
-                        第 {period.index} 节
+                      <span className="block text-xs font-bold leading-none text-cyan-900 group-hover:text-cyan-600 sm:text-sm">
+                        {period.index}
                       </span>
                       {period.start && period.end ? (
-                        <>
-                          <span className="block text-[10px] leading-tight tabular-nums text-cyan-600 group-hover:text-cyan-500">
-                            {period.start}
-                          </span>
-                          <span className="block text-[10px] leading-tight tabular-nums text-cyan-600 group-hover:text-cyan-500">
-                            {period.end}
-                          </span>
-                        </>
+                        <span className="mt-1 block text-[9px] leading-tight tabular-nums text-cyan-600/80 group-hover:text-cyan-500 sm:text-[10px]">
+                          {period.start}
+                          <br />
+                          {period.end}
+                        </span>
                       ) : (
-                        <span className="block text-[10px] leading-tight text-cyan-500 group-hover:text-cyan-600">
+                        <span className="mt-1 block text-[10px] leading-tight text-cyan-500 group-hover:text-cyan-600">
                           待设置
                         </span>
                       )}
@@ -399,14 +499,10 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
                         <td
                           key={key}
                           rowSpan={span}
-                          className={`border-t border-t-cyan-700 p-0 align-top ${
+                          className={`border-t border-cyan-100 p-1 align-top ${
                             todayColumn
-                              ? "border-l-2 border-l-cyan-700 border-r-2 border-r-cyan-700 bg-cyan-50"
-                              : "border-l border-l-cyan-700"
-                          } ${
-                            todayColumn && block.endPeriod === periods.length
-                              ? "border-b-[3px] border-b-cyan-700"
-                              : ""
+                              ? "border-l border-r border-cyan-300 bg-cyan-50/50"
+                              : "border-l border-cyan-100"
                           }`}
                         >
                           <button
@@ -418,19 +514,24 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
                                 course: block,
                               })
                             }
-                            style={{ height: span * ROW_HEIGHT }}
-                            className={`block w-full overflow-hidden px-2 py-1.5 text-left transition ${palette.card}`}
+                            style={{ height: span * ROW_HEIGHT - 8 }}
+                            className={`flex w-full flex-col overflow-hidden rounded-lg px-1 py-1 text-left transition sm:rounded-xl sm:px-2 sm:py-1.5 ${palette.card}`}
                           >
-                            <span className="block truncate text-xs font-semibold">
+                            <span className="line-clamp-3 break-words text-[10px] font-semibold leading-[1.15] sm:line-clamp-none sm:text-[13px]">
                               {block.name}
                             </span>
-                            {block.room || block.teacher ? (
-                              <span className={`mt-0.5 block truncate text-[10px] leading-snug ${palette.sub}`}>
-                                {[block.room, block.teacher].filter(Boolean).join(" · ")}
+                            {block.room ? (
+                              <span className={`mt-0.5 line-clamp-2 break-words text-[9px] leading-[1.2] sm:mt-1 sm:line-clamp-none sm:text-[10px] ${palette.sub}`}>
+                                @{block.room}
+                              </span>
+                            ) : null}
+                            {block.teacher ? (
+                              <span className={`line-clamp-1 break-words text-[9px] leading-[1.2] sm:line-clamp-none sm:text-[10px] ${palette.sub}`}>
+                                {block.teacher}
                               </span>
                             ) : null}
                             {block.weeks ? (
-                              <span className={`mt-0.5 block truncate text-[10px] leading-snug ${palette.faint}`}>
+                              <span className={`mt-0.5 line-clamp-1 text-[9px] leading-[1.2] sm:mt-1 sm:line-clamp-none sm:text-[10px] ${palette.faint}`}>
                                 {block.weeks}
                               </span>
                             ) : null}
@@ -444,12 +545,10 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
                         key={key}
                         onClick={() => setDraft({ weekday: day.value, period: period.index })}
                         style={{ height: ROW_HEIGHT }}
-                        className={`group cursor-pointer border-t border-t-cyan-700 p-0 align-middle transition [background-image:radial-gradient(#cfeef4_1px,transparent_1px)] [background-size:16px_16px] ${
+                        className={`group cursor-pointer border-t border-cyan-100 p-0 align-middle transition [background-image:radial-gradient(#e3f2f5_1px,transparent_1px)] [background-size:16px_16px] ${
                           todayColumn
-                            ? `border-l-2 border-l-cyan-700 border-r-2 border-r-cyan-700 bg-cyan-100/80 ${
-                                period.index === periods.length ? "border-b-[3px] border-b-cyan-700" : ""
-                              }`
-                            : `border-l border-l-cyan-700 ${day.weekend ? "bg-cyan-50/70" : "bg-white"}`
+                            ? "border-l border-r border-cyan-300 bg-cyan-50/60"
+                            : `border-l border-cyan-100 ${day.weekend ? "bg-cyan-50/50" : "bg-white/60"}`
                         }`}
                       >
                         <div className="flex h-full w-full items-center justify-center">
@@ -465,19 +564,19 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
 
               {/* 最后一行下面的「加一节」行：第一列放加号 */}
               <tr>
-                <th className="sticky left-0 z-20 border-t border-l border-cyan-700 bg-cyan-50/60 p-0 text-center align-middle shadow-[1px_0_0_0_#0e7490]">
+                <th className="sticky left-0 z-20 border-t border-cyan-100 bg-white p-0 text-center align-middle">
                   <button
                     type="button"
                     onClick={() => setAddOpen(true)}
                     title="增加节次"
-                    className="flex h-12 w-full items-center justify-center text-lg leading-none text-cyan-600 transition hover:bg-cyan-100 hover:text-cyan-700"
+                    className="flex h-11 w-full items-center justify-center text-lg leading-none text-cyan-600 transition hover:bg-cyan-50 hover:text-cyan-700"
                   >
                     ＋
                   </button>
                 </th>
                 <td
                   colSpan={7}
-                  className="h-12 border-t border-l border-cyan-700 bg-cyan-50/70 px-3 text-xs text-cyan-700/80"
+                  className="h-11 border-t border-l border-cyan-100 bg-cyan-50/40 px-3 text-[11px] text-cyan-700/70"
                 >
                   点左边的 ＋ 增加节次（现在 {count} 节）
                 </td>
@@ -490,6 +589,18 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
         <CalendarView courses={courses} termStart={termStart} />
       )}
 
+      {mode === "week" && !isCurrentWeek ? (
+        <button
+          type="button"
+          onClick={() => {
+            setAnchorMonday(termStart ? mondayOfWeek(termStart, weekOfDay(termStart, today)) : mondayOf(today));
+          }}
+          className="fixed bottom-6 right-4 z-30 rounded-full bg-cyan-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-cyan-900/25 transition hover:bg-cyan-800 sm:right-6 sm:text-sm"
+        >
+          回到本周
+        </button>
+      ) : null}
+
       {importOpen ? (
         <ImportDialog autoStart={autoImport} onClose={() => { setImportOpen(false); setAutoImport(false); }} onImported={reloadFromServer} />
       ) : null}
@@ -499,6 +610,7 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
           weekday={draft.weekday}
           startPeriod={draft.period}
           course={draft.course}
+          weekdayEditable={draft.fromAdd}
           periods={periods}
           onClose={() => setDraft(null)}
           onSaved={upsert}
@@ -544,5 +656,35 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
         />
       ) : null}
     </>
+  );
+}
+/** 课程表右上角的圆形图标按钮 */
+function IconButton({
+  label,
+  onClick,
+  active,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`flex size-9 items-center justify-center rounded-full border transition ${
+        active
+          ? "border-cyan-700 bg-cyan-700 text-white"
+          : "border-cyan-200 bg-white/80 text-cyan-800 hover:border-cyan-400 hover:bg-white"
+      }`}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden className="size-4" fill="none" stroke="currentColor" strokeWidth={2}>
+        {children}
+      </svg>
+    </button>
   );
 }

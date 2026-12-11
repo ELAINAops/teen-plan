@@ -15,6 +15,8 @@ model Plan {
   id          String   @id @default(cuid())
   title       String
   description String?
+  /// 页面形态：plan = 普通任务清单；finance = 财务报表页
+  kind        String   @default("plan")
   /// study | sport | hobby | life
   category    String   @default("study")
   /// active | done | archived
@@ -23,10 +25,28 @@ model Plan {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  tasks Task[]
+  tasks          Task[]
+  financeEntries FinanceEntry[]
 
   @@index([status])
   @@index([createdAt])
+}
+
+/// 财务报表里的一笔收支
+model FinanceEntry {
+  id          String   @id @default(cuid())
+  /// income | expense
+  kind        String
+  /// 金额，单位「分」，避免浮点误差
+  amountCents Int
+  note        String?
+  occurredAt  DateTime @default(now())
+  planId      String
+  plan        Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([planId, occurredAt])
 }
 
 /// 计划下的一项可勾选任务
