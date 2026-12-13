@@ -1,137 +1,113 @@
-# 把 TEEN PLAN 放到自己的服务器上
+# 部署 / 打包说明
 
-目标：`https://teen.elaina-word.cn` 打开就是这个网站，服务器重启后自动起来，不用每次先在本机开 dev server。
+现在的 TEEN PLAN 是**纯前端**：没有服务端、没有数据库进程，`npm run build` 会在 `out/` 生成一堆静态文件，
+所有数据（目标、课程、计划、财务报表、忆盒）都保存在**当前浏览器**的 IndexedDB 里（localStorage 兜底）。
 
-> 注意：现在的博客主机是 kangle + PHP 的**虚拟主机**，只能放静态/PHP 文件，跑不了 Node.js。
-> 所以需要一台能跑 Node 的服务器（下面第 1 步），这个项目才能部署上去。
-> 博客（www.elaina-word.cn）可以继续留在这台虚拟主机上不动，用**子域名**指向新服务器即可。
+所以它有两种落地方式，彼此不冲突：
+
+1. **部署成网站**：把 `out/` 丢给任意静态托管（自己的 Nginx、Netlify、Vercel、Cloudflare Pages、GitHub Pages 都行）。
+2. **封装成 APK**：同样用 `out/` 作为离线资源打进 WebView，不需要服务器，断网也能用。
+
+> ⚠️ 数据只在这台设备上：清空浏览器数据 / 换手机 = 数据没了。这一点和以前 SQLite 版本不同，
+> 给别人用之前建议先做「导出 / 导入 JSON」的入口（数据层已经留了 `serialize()`）。
 
 ---
 
-## 1. 买一台服务器
+## 一、部署成网站
 
-推荐配置（够用且便宜）：
+### 本机构建 + 预览
 
-| 项目 | 建议 |
+```bash
+npm install
+npm run build      # 产物在 out/
+npm run preview    # 用本地静态服务器（127.0.0.1:3100）预览 out/
+```
+
+`out/` 里都是 `index.html` 这样的静态页，路由是 `/`、`/courses`、`/plans`、`/plan`、`/memory`、`/me`。
+
+### 放到服务器（Nginx 示例）
+
+```nginx
+server {
+  listen 80;
+  server_name teen.example.com;
+  root /var/www/teen-plan/out;
+  index index.html;
+
+  # 页面路由（/courses、/plans …）都落到目录下的 index.html
+  location / {
+    try_files $uri $uri/ $uri/index.html /index.html;
+  }
+
+  location /_next/static/ {
+    expires 1y;
+    add_header Cache-Control "public, immutable";
+  }
+}
+```
+
+把 `out/` 传到 `/var/www/teen-plan/out`，`nginx -t && systemctl reload nginx` 即可；
+想要 HTTPS 就再跑一次 `certbot --nginx -d teen.example.com`。
+
+### 免费托管
+
+| 平台 | 做法 |
 | --- | --- |
-| 类型 | 轻量应用服务器（腾讯云 / 阿里云 / 华为云都行） |
-| 配置 | 2 核 2G 内存、40G 系统盘 |
-| 系统 | Ubuntu 24.04 LTS（或 22.04） |
-| 带宽 | 3–5 Mbps 足够 |
-| 价格 | 新用户活动一般 60–150 元/年 |
+| Netlify / Cloudflare Pages | 构建命令 `npm run build`，发布目录 `out` |
+| Vercel | 直接导入仓库，框架选 Next.js（它是静态导出，不需要函数） |
+| GitHub Pages | 把 `out/` 推到 `gh-pages` 分支（注意子路径要配 `basePath`） |
 
-> 国内服务器要求域名已备案才能用 80/443。`elaina-word.cn` 已经能访问，说明主域名备案过；
-> 子域名通常随主域名一起用，但如果你换了接入商，需要在新的云厂商那里做一次「接入备案」。
-> 不想折腾备案的话，买**香港/境外**轻量服务器也能用，只是国内访问稍慢。
+---
 
-买完记下：**公网 IP**、**root 密码**（或 SSH 密钥）。
+## 二、封装成 APK（离线）
 
-## 2. DNS：给子域名加一条解析
+思路：APK 里就是一个全屏 WebView，加载打包进去的 `out/` 静态文件。IndexedDB 在 WebView 里同样可用，
+所以数据存在手机本地，断网也能用。
 
-在域名管理后台（买域名的地方）加：
-
-| 类型 | 主机记录 | 记录值 |
-| --- | --- | --- |
-| A | `teen` | 服务器公网 IP |
-
-生效后 `ping teen.elaina-word.cn` 应该能看到你的 IP。
-
-## 3. 服务器初始化（一次性）
-
-用 SSH 登录服务器（Windows 可用 `ssh root@你的IP`，或云厂商网页版终端）：
+### 用 Capacitor（推荐）
 
 ```bash
-apt-get update && apt-get install -y git
-git clone https://github.com/ELAINAops/teen-plan.git /var/www/teen-plan
-cd /var/www/teen-plan
-bash deploy/setup.sh
+npm install -D @capacitor/cli @capacitor/core @capacitor/android
+npx cap init "TEEN PLAN" cn.elaina.teenplan --web-dir=out
+
+npm run build
+npx cap add android
+npx cap sync android
+npx cap open android      # 用 Android Studio 打开，Build APK
 ```
 
-`deploy/setup.sh` 会装 Node 22、Nginx、建 `teenplan` 用户、放好站点配置和 systemd 服务。
+几个必须注意的点：
 
-## 4. 配置环境变量
+1. **路由是目录形式**（`/courses/index.html`）。WebView 里直接 `file://` 加载时，`/courses` 这种路径要映射到
+   `courses/index.html`；Capacitor 默认的 `server.androidScheme = "https"` + 本地资源拦截通常已经处理，
+   如果遇到 404，把 `next.config.ts` 改成 `output: "export"` + `trailingSlash: true`（本项目已开 export，
+   需要的话再加 `trailingSlash: true`）。
+2. **安全区**：手机有刘海/手势条，需要在 `globals.css` 的 `body` 上补
+   `padding-top: env(safe-area-inset-top)` / `padding-bottom: env(safe-area-inset-bottom)`，
+   否则「TEEN PLAN」会被状态栏压住。
+3. **返回键**：安卓物理返回要映射成 `history.back()`，否则会直接退出应用。
+4. **状态栏颜色**：用 `@capacitor/status-bar` 把背景设成 `#d6f7fb`、文字设成深青，才和网站配色一致。
+5. **权限**：本项目不需要任何危险权限（不联网也能跑完所有功能）。
 
-```bash
-cd /var/www/teen-plan
-cp .env.example .env   # 如果仓库里没有，就手动新建
-nano .env
+### 用 Android Studio 自己写 WebView
+
+把 `out/` 放进 `app/src/main/assets/www/`，`WebView.loadUrl("file:///android_asset/www/index.html")`，
+再补上 `WebSettings` 的 `domStorageEnabled = true`（IndexedDB 需要）即可。
+
+---
+
+## 三、数据迁移（旧 SQLite → 新纯前端）
+
+旧版本的数据在 `prisma/dev.db`（仓库里还留着，`prisma/backups/` 也有备份）。如果要把旧数据搬进浏览器：
+
+1. 用 Prisma Studio 或 sqlite 打开 `dev.db`，导出 `Plan / Task / Course / FinanceEntry / MemoryItem / Goal / TimetableSetting`；
+2. 按 `src/lib/local/types.ts` 的字段拼成一份 `AppData` JSON；
+3. 在浏览器控制台执行：
+
+```js
+const data = { /* 上面的 JSON */ };
+localStorage.setItem("teen-plan:app", JSON.stringify({ data, savedAt: new Date().toISOString() }));
+location.reload(); // 下次载入时会自动从 localStorage 搬进 IndexedDB
 ```
 
-内容至少要有：
-
-```ini
-DATABASE_URL="file:./prod.db"
-```
-
-（SQLite 文件会生成在 `/var/www/teen-plan/prisma/prod.db`。）
-
-## 5. 首次部署
-
-```bash
-cd /var/www/teen-plan
-bash deploy/deploy.sh
-```
-
-脚本会：装依赖 → `prisma migrate deploy` 建表 → 构建 → 启动服务。
-看到 `"ok":true` 就说明本机 3000 端口通了。
-
-## 6. 让 Nginx 转发 + 开 HTTPS
-
-```bash
-nginx -t && systemctl reload nginx
-apt-get install -y certbot python3-certbot-nginx
-certbot --nginx -d teen.elaina-word.cn
-```
-
-certbot 会自动申请证书、改 Nginx、配 80→443 跳转。之后访问
-**https://teen.elaina-word.cn** 就能看到网站。
-
-## 7. 把本机数据搬过去（可选但建议）
-
-本机的课程、目标、计划都存在 `prisma/dev.db` 里。搬过去最简单的方式：
-
-```bash
-# 本机执行
-scp "D:/文件/TEEN PALN项目/prisma/dev.db" root@你的IP:/var/www/teen-plan/prisma/prod.db
-# 服务器上执行
-chown teenplan:teenplan /var/www/teen-plan/prisma/prod.db
-systemctl restart teen-plan
-```
-
-## 8. 以后怎么更新
-
-本机改完代码，提交并推送：
-
-```bash
-git add -A && git commit -m "xxx" && git push
-```
-
-服务器上：
-
-```bash
-cd /var/www/teen-plan && bash deploy/deploy.sh
-```
-
-## 9. 日常运维
-
-```bash
-# 看日志
-journalctl -u teen-plan -f
-
-# 重启
-systemctl restart teen-plan
-
-# 数据库备份（保留最近 20 份到 prisma/backups/）
-cd /var/www/teen-plan && npm run db:backup
-
-# 每天凌晨 3 点自动备份
-(crontab -l 2>/dev/null; echo "0 3 * * * cd /var/www/teen-plan && /usr/bin/npm run db:backup >> /var/log/teen-plan-backup.log 2>&1") | crontab -
-```
-
-## 常见问题
-
-- **502 Bad Gateway**：应用没起来，`journalctl -u teen-plan -n 100` 看原因；常见是 `.env` 少了 `DATABASE_URL`。
-- **构建内存不够**：2G 内存一般够；不够就加 1G swap：
-  `fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile`
-- **改了代码但页面没变**：`deploy.sh` 最后会重启，若没生效确认 `git pull` 是否成功。
-- **证书 90 天到期**：certbot 会装好自动续期定时任务，`certbot renew --dry-run` 可自测。
+> 这一步以后可以做成页面上的「导入旧数据」按钮，需要的话再加。

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useStore } from "@/lib/local/store";
 import { MAX_PERIODS } from "@/lib/periods";
 
 type Props = {
@@ -11,6 +12,7 @@ type Props = {
 
 export function AddPeriodsDialog({ count, onClose, onExtended }: Props) {
   const [value, setValue] = useState(count + 1);
+  const { periods: periodsStore } = useStore();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -30,14 +32,8 @@ export function AddPeriodsDialog({ count, onClose, onExtended }: Props) {
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch("/api/periods", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ count: next }),
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body?.error?.message ?? "保存失败，请稍后再试");
-      onExtended(body.data.count as number);
+      await periodsStore.setCount(next);
+      onExtended(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存失败，请稍后再试");
     } finally {

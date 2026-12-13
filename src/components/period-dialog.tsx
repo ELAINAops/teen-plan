@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Period } from "@/lib/periods";
 import { toMinutes } from "@/lib/periods";
 import { TimeWheel } from "@/components/time-wheel";
+import { useStore } from "@/lib/local/store";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i + 1);
 const MINUTES = Array.from({ length: 60 }, (_, i) => i);
@@ -31,6 +32,7 @@ export function PeriodDialog({ period, suggest, onClose, onSaved, onReset }: Pro
   const [startMinute, setStartMinute] = useState(start.minute);
   const [endHour, setEndHour] = useState(end.hour);
   const [endMinute, setEndMinute] = useState(end.minute);
+  const { periods: periodsStore } = useStore();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -45,16 +47,8 @@ export function PeriodDialog({ period, suggest, onClose, onSaved, onReset }: Pro
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch(`/api/periods/${period.index}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ start: startText, end: endText }),
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(body?.error?.message ?? "保存失败，请稍后再试");
-      }
-      onSaved(body.data as Period);
+      await periodsStore.setTime(period.index, startText, endText);
+      onSaved({ index: period.index, start: startText, end: endText });
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存失败，请稍后再试");
     } finally {
@@ -66,12 +60,8 @@ export function PeriodDialog({ period, suggest, onClose, onSaved, onReset }: Pro
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch(`/api/periods/${period.index}`, { method: "DELETE" });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(body?.error?.message ?? "恢复失败，请稍后再试");
-      }
-      onReset(body.data as Period);
+      await periodsStore.clear(period.index);
+      onReset({ index: period.index, start: null, end: null });
     } catch (err) {
       setError(err instanceof Error ? err.message : "恢复失败，请稍后再试");
     } finally {

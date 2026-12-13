@@ -1,9 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { WEEKDAYS, defaultPeriod, suggestPeriodTime, type Period } from "@/lib/periods";
+import {
+  WEEKDAYS,
+  buildPeriods,
+  suggestPeriodTime,
+  type Period,
+  toMinutes,
+} from "@/lib/periods";
 import {
   addDays,
   formatWeekRange,
@@ -20,29 +25,31 @@ import { PeriodDialog } from "@/components/period-dialog";
 import { AddPeriodsDialog } from "@/components/add-periods-dialog";
 import { ImportDialog } from "@/components/import-dialog";
 import { CalendarView } from "@/components/calendar-view";
-
-type Props = {
-  initialCourses: CourseRecord[];
-  initialPeriods: Period[];
-  initialCount: number;
-  /** 学期第一周的周一（YYYY-MM-DD），没设置过是 null */
-  initialTermStart: string | null;
-};
+import { useStore } from "@/lib/local/store";
 
 /** 一节课的行高（px），空格子用 h-14，课程块按跨越节数 × 这个高度对齐网格 */
 const ROW_HEIGHT = 56;
 
-export function Timetable({ initialCourses, initialPeriods, initialCount, initialTermStart }: Props) {
-  const [courses, setCourses] = useState<CourseRecord[]>(initialCourses);
-  const [periods, setPeriods] = useState<Period[]>(initialPeriods);
-  const [count, setCount] = useState(initialCount);
+export function Timetable() {
+  const { data, courses: courseStore, periods: periodStore, term } = useStore();
+  const courses = courseStore.list;
+  const count = data.settings.periodCount;
+  const periods = useMemo(() => {
+    const rows = Object.entries(data.settings.periodTimes).map(([index, time]) => ({
+      index: Number(index),
+      startMin: toMinutes(time.start),
+      endMin: toMinutes(time.end),
+    }));
+    return buildPeriods(count, rows);
+  }, [count, data.settings.periodTimes]);
+  const termStart = data.settings.termStart;
+
   const [periodDraft, setPeriodDraft] = useState<Period | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [autoImport, setAutoImport] = useState(false);
   // 当前查看的那一周（周一），客户端算，避免跨天时 hydration 不一致
   const [anchorMonday, setAnchorMonday] = useState<string | null>(null);
-  const [termStart, setTermStart] = useState<string | null>(initialTermStart);
   const [termSaving, setTermSaving] = useState(false);
   const [termError, setTermError] = useState<string | null>(null);
   const [termDraft, setTermDraft] = useState("");
@@ -77,10 +84,10 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
   useEffect(() => {
     const today = todayISO();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAnchorMonday(initialTermStart ? mondayOfWeek(initialTermStart, weekOfDay(initialTermStart, today)) : mondayOf(today));
+    setAnchorMonday(termStart ? mondayOfWeek(termStart, weekOfDay(termStart, today)) : mondayOf(today));
     setTermDraft((prev) => prev || mondayOf(today));
-  }, [initialTermStart]);
-  const router = useRouter();
+  }, [termStart]);
+
   const [draft, setDraft] = useState<{
     weekday: number;
     period: number;
@@ -125,17 +132,12 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
     return { occupied, starts };
   }, [visibleCourses]);
 
-  function upsert(course: CourseRecord) {
-    setCourses((prev) => {
-      const next = prev.filter((item) => item.id !== course.id);
-      next.push(course);
-      return next;
-    });
+  /** 弹窗已经把数据写进本地 store，这里只需要关掉弹窗 */
+  function upsert() {
     setDraft(null);
   }
 
-  function remove(id: string) {
-    setCourses((prev) => prev.filter((item) => item.id !== id));
+  function remove() {
     setDraft(null);
   }
 
@@ -145,47 +147,21 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
     setTermSaving(true);
     setTermError(null);
     try {
-      const response = await fetch("/api/term", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ startDate: value }),
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        setTermError(body?.error?.message ?? "保存失败");
-        return;
-      }
-
-      const startDate: string | null = body?.data?.startDate ?? null;
-      setTermStart(startDate);
-      if (startDate) {
-        setAnchorMonday(mondayOfWeek(startDate, weekOfDay(startDate, todayISO())));
-      }
-    } catch {
-      setTermError("保存失败，检查一下网络");
+      await term.set(value);
+    } catch (error) {
+      setTermError(error instanceof Error ? error.message : "保存失败");
     } finally {
       setTermSaving(false);
     }
   }
 
-  /** 导入完成后：把课表和后端重新对齐（导入可能顺带补足节次行数） */
-  const reloadFromServer = useCallback(async () => {
-    const [coursesResponse, periodsResponse] = await Promise.all([
-      fetch("/api/courses"),
-      fetch("/api/periods"),
-    ]);
-    const coursesBody = await coursesResponse.json().catch(() => null);
-    if (Array.isArray(coursesBody?.data)) setCourses(coursesBody.data as CourseRecord[]);
+  /** 导入完成后：本地 store 已经更新，关掉弹窗即可 */
+  function handleImported() {
+    setImportOpen(false);
+    setAutoImport(false);
+  }
 
-    const periodsBody = await periodsResponse.json().catch(() => null);
-    if (Array.isArray(periodsBody?.data?.periods)) setPeriods(periodsBody.data.periods as Period[]);
-    if (typeof periodsBody?.data?.count === "number") setCount(periodsBody.data.count);
-
-    router.refresh();
-  }, [router]);
-
-  const today = todayISO();
-  const todayWeekday = new Date(`${today}T12:00:00.000Z`).getUTCDay() || 7;
+  const today = todayISO();  const todayWeekday = new Date(`${today}T12:00:00.000Z`).getUTCDay() || 7;
   const todayName = WEEKDAYS[todayWeekday - 1]?.label ?? "";
   const todayDateLabel = today.replaceAll("-", "/");
   const todayShort = today.slice(5).replace("-", "/");
@@ -602,7 +578,7 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
       ) : null}
 
       {importOpen ? (
-        <ImportDialog autoStart={autoImport} onClose={() => { setImportOpen(false); setAutoImport(false); }} onImported={reloadFromServer} />
+        <ImportDialog autoStart={autoImport} onClose={() => { setImportOpen(false); setAutoImport(false); }} onImported={handleImported} />
       ) : null}
 
       {draft ? (
@@ -623,18 +599,8 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
           period={periodDraft}
           suggest={suggestPeriodTime(periods)}
           onClose={() => setPeriodDraft(null)}
-          onSaved={(next) => {
-            setPeriods((prev) =>
-              prev.map((item) => (item.index === next.index ? next : item)),
-            );
-            setPeriodDraft(null);
-          }}
-          onReset={(next) => {
-            setPeriods((prev) =>
-              prev.map((item) => (item.index === next.index ? next : item)),
-            );
-            setPeriodDraft(null);
-          }}
+          onSaved={() => setPeriodDraft(null)}
+          onReset={() => setPeriodDraft(null)}
         />
       ) : null}
 
@@ -643,14 +609,7 @@ export function Timetable({ initialCourses, initialPeriods, initialCount, initia
           count={count}
           onClose={() => setAddOpen(false)}
           onExtended={(next) => {
-            setPeriods((prev) => {
-              const nextPeriods = [...prev];
-              for (let index = nextPeriods.length + 1; index <= next; index += 1) {
-                nextPeriods.push(defaultPeriod(index));
-              }
-              return nextPeriods;
-            });
-            setCount(next);
+            void periodStore.setCount(next);
             setAddOpen(false);
           }}
         />

@@ -103,8 +103,8 @@ export const COURSE_COLOR_KEYS = COURSE_COLORS.map((color) => color.key) as [
 ];
 
 /**
- * 旧版本用过的颜色，数据库里可能还存着；渲染时映射到最接近的新色。
- * 注意：数据库里的值应该用 `prisma db execute` 跑一遍归一化，这里只是兜底。
+ * 旧版本用过的颜色，本地数据里可能还存着；渲染时映射到最接近的新色。
+ * 新写入的颜色都来自下面的 palette，这里只是兼容旧数据。
  */
 const LEGACY_COLORS: Record<string, CourseColorKey> = {
   // 深色实色版本（白字黑描边那一版）

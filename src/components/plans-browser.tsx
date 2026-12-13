@@ -2,16 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-
-type PlanRow = {
-  id: string;
-  title: string;
-  description: string | null;
-  /** plan = 普通计划；finance = 财务报表 */
-  kind: string;
-  createdAt: string;
-  tasks?: { id: string }[];
-};
+import { useStore } from "@/lib/local/store";
+import type { Plan } from "@/lib/local/types";
 
 const PLAN_KINDS = [
   { value: "plan", label: "普通计划", hint: "任务清单" },
@@ -19,32 +11,18 @@ const PLAN_KINDS = [
 ] as const;
 
 export function PlansBrowser() {
-  const [plans, setPlans] = useState<PlanRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { plans: plansStore, ready } = useStore();
+  const plans = plansStore.list;
+  const loading = !ready;
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<"plan" | "finance">("plan");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<PlanRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Plan | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    fetch("/api/plans", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((body) => {
-        if (alive && Array.isArray(body?.data)) setPlans(body.data);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   function closeCreate() {
     if (saving) return;
@@ -61,14 +39,7 @@ export function PlansBrowser() {
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch("/api/plans", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: name, kind }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body?.error?.message ?? "创建失败，稍后再试");
-      setPlans((prev) => [body.data as PlanRow, ...prev]);
+      await plansStore.create({ title: name, kind });
       setTitle("");
       setKind("plan");
       setOpen(false);
@@ -107,12 +78,7 @@ export function PlansBrowser() {
     setDeleting(true);
     setDeleteError(null);
     try {
-      const res = await fetch(`/api/plans/${deleteTarget.id}`, { method: "DELETE" });
-      if (!res.ok && res.status !== 404) {
-        const body = await res.json().catch(() => null);
-        throw new Error(body?.error?.message ?? "删除失败，稍后再试");
-      }
-      setPlans((prev) => prev.filter((plan) => plan.id !== deleteTarget.id));
+      await plansStore.remove(deleteTarget.id);
       setDeleteTarget(null);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "删除失败，稍后再试");
@@ -142,7 +108,7 @@ export function PlansBrowser() {
               className="group relative flex h-24 w-full items-center justify-between gap-4 rounded-2xl border border-cyan-200 bg-white px-5 transition hover:border-cyan-400 hover:bg-cyan-50/50"
             >
               <Link
-                href={`/plans/${plan.id}`}
+                href={`/plan?id=${plan.id}`}
                 aria-label={`打开计划：${plan.title}`}
                 className="absolute inset-0 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700"
               />

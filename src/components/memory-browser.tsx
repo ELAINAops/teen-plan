@@ -1,0 +1,395 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { MOOD_LABELS, MOODS, type Mood } from "@/lib/constants";
+import { dayLabel } from "@/lib/memory";
+import { useStore } from "@/lib/local/store";
+import type { MemoryItem } from "@/lib/local/types";
+
+/** 一条回忆：一行清单，点开可以补一句话 */
+function MemoryRow({
+  item,
+  expanded,
+  onToggle,
+}: {
+  item: MemoryItem;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const { memory, plans } = useStore();
+  const [note, setNote] = useState(item.note ?? "");
+  const [mood, setMood] = useState<Mood | null>((item.mood as Mood) ?? null);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const date = new Date(item.occurredAt);
+  const dropped = item.kind === "dropped";
+  const free = item.kind === "free";
+  const pct = item.progressTotal > 0 ? `${item.progressDone}/${item.progressTotal}` : null;
+  const planAlive = item.planId ? Boolean(plans.get(item.planId)) : false;
+
+  async function save() {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await memory.update(item.id, { note: note.trim() || null, mood });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "没保存上，再试一次");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (removing) return;
+    if (!window.confirm("把这条从盒子里拿出来吗？拿出来就找不回来了。")) return;
+    setRemoving(true);
+    setError(null);
+    try {
+      await memory.remove(item.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "没删掉，再试一次");
+      setRemoving(false);
+    }
+  }
+
+  return (
+    <div className="border-b border-zinc-100 last:border-b-0">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className="flex w-full items-start gap-3 rounded-xl px-3 py-3.5 text-left transition hover:bg-cyan-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700"
+      >
+        <span
+          aria-hidden
+          className={
+            dropped
+              ? "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-zinc-400 text-[9px] text-zinc-400"
+              : free
+                ? "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] border-cyan-600/50 bg-white text-[9px] text-cyan-700"
+                : "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-cyan-700 text-[9px] leading-none text-white"
+          }
+        >
+          {dropped ? "·" : free ? "" : "✓"}
+        </span>
+
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-bold text-cyan-950">
+            {item.titleSnapshot}
+          </span>
+          {item.note ? (
+            <span className="mt-1 block truncate text-xs text-zinc-500">{item.note}</span>
+          ) : (
+            <span className="mt-1 block truncate text-xs text-zinc-400">
+              {dropped ? "先放下了" : free ? "自己写的" : "做完啦"} · 点开可以留一句话
+            </span>
+          )}
+        </span>
+
+        <span className="shrink-0 text-right text-[11px] leading-relaxed text-zinc-400">
+          <span className="block font-semibold text-zinc-500">{dayLabel(date)}</span>
+          {pct ? <span className="block">{pct}</span> : null}
+        </span>
+      </button>
+
+      {expanded ? (
+        <div className="px-3 pb-4 pl-10">
+          <label
+            htmlFor={`note-${item.id}`}
+            className="block text-[11px] font-semibold tracking-wide text-zinc-400"
+          >
+            那时候想说的话
+          </label>
+          <textarea
+            id={`note-${item.id}`}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            maxLength={140}
+            rows={3}
+            placeholder={
+              dropped ? "为什么先放下了？还想接着做吗？" : "那天发生了什么，随手写一句就行。"
+            }
+            className="mt-1.5 w-full resize-none rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-800 outline-none transition placeholder:text-zinc-400 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200"
+          />
+
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {MOODS.map((key) => {
+              const active = mood === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setMood(active ? null : key)}
+                  className={
+                    active
+                      ? "rounded-full border border-cyan-700 bg-cyan-50 px-2.5 py-1 text-[11px] font-semibold text-cyan-800"
+                      : "rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-600 transition hover:border-cyan-300 hover:text-cyan-700"
+                  }
+                >
+                  {MOOD_LABELS[key]}
+                </button>
+              );
+            })}
+          </div>
+
+          {error ? <p className="mt-2 text-xs text-red-500">{error}</p> : null}
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              className="rounded-full bg-cyan-700 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-cyan-800 disabled:opacity-60"
+            >
+              {saving ? "保存中…" : "存下来"}
+            </button>
+            {item.planId && planAlive ? (
+              <Link
+                href={`/plan?id=${item.planId}`}
+                className="rounded-full border border-cyan-200 bg-white px-4 py-1.5 text-xs font-semibold text-cyan-700 transition hover:border-cyan-400 hover:bg-cyan-50"
+              >
+                去看看这个计划
+              </Link>
+            ) : (
+              <span className="rounded-full border border-dashed border-zinc-200 px-4 py-1.5 text-xs text-zinc-400">
+                {item.planId ? "计划已删除" : "这条不挂计划"}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={remove}
+              disabled={removing}
+              className="ml-auto rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 transition hover:bg-red-50 hover:text-red-500 disabled:opacity-60"
+            >
+              {removing ? "拿走中…" : "从盒子里拿走"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function MemoryBrowser() {
+  const { memory, ready } = useStore();
+  const now = new Date();
+  const [year, setYear] = useState<number>(now.getFullYear());
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [compose, setCompose] = useState(false);
+  const [title, setTitle] = useState("");
+  const [composeNote, setComposeNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const payload = memory.payload(year);
+  const groups = payload.groups;
+  const summary = payload.summary;
+  const loading = !ready;
+  const empty = !loading && groups.length === 0;
+  const years = payload.years;
+
+  async function createMemory(event: React.FormEvent) {
+    event.preventDefault();
+    const name = title.trim();
+    if (!name || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await memory.create({ title: name, note: composeNote.trim() || undefined });
+      setCompose(false);
+      setTitle("");
+      setComposeNote("");
+      setYear(now.getFullYear());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "没写进去，再试一次");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="flex items-baseline justify-between gap-3">
+        <h1 className="text-3xl font-black tracking-tight text-zinc-900 sm:text-4xl">忆盒</h1>
+        {years.length > 1 ? (
+          <label className="text-xs text-zinc-500">
+            <span className="sr-only">选择年份</span>
+            <select
+              value={year}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setExpandedId(null);
+                setYear(next);
+              }}
+              className="rounded-full border border-cyan-200 bg-white px-3 py-1.5 text-xs font-semibold text-cyan-700 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200"
+            >
+              {years.map((option) => (
+                <option key={option} value={option}>
+                  {option} 年
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+
+      <p className="mt-2 text-sm text-zinc-600">
+        做完的事、先放下的事，都在这儿。计划删了，这条还留着。
+      </p>
+
+      {!empty ? (
+        <p className="mt-4 text-xs text-zinc-500">
+          今年 <b className="font-bold text-cyan-800">{summary.done}</b> 件做完 ·{" "}
+          <b className="font-bold text-cyan-800">{summary.dropped}</b> 件先放下
+          {summary.total > summary.done + summary.dropped
+            ? ` · ${summary.total - summary.done - summary.dropped} 条自己写的`
+            : ""}
+        </p>
+      ) : null}
+
+      <div className="mt-4">
+        {loading ? (
+          <div className="rounded-3xl border-2 border-cyan-700 bg-white/85 p-4">
+            <div className="space-y-3">
+              {[0, 1, 2].map((key) => (
+                <div key={key} className="h-12 animate-pulse rounded-xl bg-cyan-50" />
+              ))}
+            </div>
+          </div>
+        ) : empty ? (
+          <div className="rounded-3xl border-2 border-cyan-700 bg-white/85 px-6 py-14 text-center">
+            <div className="mx-auto grid size-16 place-items-center rounded-3xl border border-cyan-100 bg-white text-2xl shadow-sm">
+              <span aria-hidden>🎁</span>
+            </div>
+            <p className="mt-5 text-base font-bold text-zinc-900">盒子里还是空的</p>
+            <p className="mt-2 text-sm text-zinc-500">
+              在计划页把一件事做完，或者先放下，它就会自己落进来。
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <Link
+                href="/plans"
+                className="inline-flex items-center gap-2 rounded-full border border-cyan-200 bg-white px-5 py-2.5 text-sm font-semibold text-cyan-700 shadow-sm transition hover:border-cyan-400 hover:bg-cyan-50"
+              >
+                去计划页看看 →
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setCompose(true);
+                  setError(null);
+                }}
+                className="inline-flex items-center gap-2 rounded-full bg-cyan-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-800"
+              >
+                ＋ 写一条回忆
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-3xl border-2 border-cyan-700 bg-white/85 p-2 sm:p-3">
+            {groups.map((group) => (
+              <div key={group.key}>
+                <p className="px-3 pb-1.5 pt-3 text-[10.5px] font-extrabold tracking-[0.22em] text-zinc-400">
+                  {group.label}
+                </p>
+                {group.items.map((item) => (
+                  <MemoryRow
+                    key={`${item.id}:${item.note ?? ""}:${item.mood ?? ""}`}
+                    item={item}
+                    expanded={expandedId === item.id}
+                    onToggle={() =>
+                      setExpandedId((current) => (current === item.id ? null : item.id))
+                    }
+                  />
+                ))}
+              </div>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => {
+                setCompose(true);
+                setError(null);
+              }}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-cyan-300 bg-cyan-50/40 py-3.5 text-sm font-semibold text-cyan-800 transition hover:border-cyan-500 hover:bg-cyan-50"
+            >
+              <span
+                aria-hidden
+                className="grid size-6 place-items-center rounded-full bg-cyan-700 text-sm leading-none text-white"
+              >
+                ＋
+              </span>
+              写一条不挂计划的回忆
+            </button>
+          </div>
+        )}
+      </div>
+
+      {compose ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-cyan-950/30 p-4 backdrop-blur-sm sm:items-center"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !saving) setCompose(false);
+          }}
+        >
+          <form
+            onSubmit={createMemory}
+            className="w-full max-w-md rounded-3xl border border-cyan-100 bg-white p-6 shadow-xl"
+          >
+            <h2 className="text-lg font-bold text-zinc-900">写一条回忆</h2>
+            <p className="mt-1 text-xs text-zinc-500">不挂在任何计划上，只属于你自己。</p>
+
+            <label htmlFor="memory-title" className="mt-4 block text-xs font-medium text-zinc-600">
+              是什么事
+            </label>
+            <input
+              id="memory-title"
+              autoFocus
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              maxLength={80}
+              placeholder="比如：第一次自己坐火车"
+              className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200"
+            />
+
+            <label htmlFor="memory-note" className="mt-3 block text-xs font-medium text-zinc-600">
+              想记下来的那句话（可以不写）
+            </label>
+            <textarea
+              id="memory-note"
+              value={composeNote}
+              onChange={(event) => setComposeNote(event.target.value)}
+              maxLength={140}
+              rows={3}
+              className="mt-1.5 w-full resize-none rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-800 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200"
+            />
+
+            {error ? <p className="mt-2 text-xs text-red-500">{error}</p> : null}
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCompose(false)}
+                disabled={saving}
+                className="rounded-full px-4 py-2 text-sm font-medium text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={saving || !title.trim()}
+                className="rounded-full bg-cyan-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-cyan-800 disabled:opacity-60"
+              >
+                {saving ? "放进去…" : "放进盒子"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+    </>
+  );
+}

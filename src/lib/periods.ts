@@ -39,7 +39,7 @@ export function defaultPeriod(index: number): Period {
   return { index, start: null, end: null };
 }
 
-/** 按总数拼出完整的节次列表：数据库里有自定义的用自定义，没有的用默认值 */
+/** 按总数拼出完整的节次列表：本地数据里有自定义的用自定义，没有的用默认值 */
 export function buildPeriods(
   count: number,
   rows: { index: number; startMin: number; endMin: number }[],

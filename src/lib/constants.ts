@@ -26,6 +26,21 @@ export const STATUS_LABELS: Record<PlanStatus, string> = {
   archived: "已归档",
 };
 
+/** 忆盒里的心情 */
+export const MOODS = ["calm", "tired", "happy", "proud"] as const;
+export type Mood = (typeof MOODS)[number];
+
+export const MOOD_LABELS: Record<Mood, string> = {
+  calm: "平静",
+  tired: "有点累",
+  happy: "挺开心",
+  proud: "很值得",
+};
+
+/** 忆盒条目的来路：做完 / 先放下 / 自己写的一条 */
+export const MEMORY_KINDS = ["done", "dropped", "free"] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+
 /** 带任务的计划，接口与页面共用 */
 export type PlanWithTasks = {
   id: string;

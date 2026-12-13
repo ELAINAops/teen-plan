@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Brand } from "./brand";
 import { GoalDialog } from "./goal-dialog";
+import { useStore } from "@/lib/local/store";
 
 const SECTIONS = [
   { href: "/courses", label: "课程" },
@@ -13,10 +13,13 @@ const SECTIONS = [
   { href: "/me", label: "我" },
 ] as const;
 
-export function GoalHome({ initialText }: { initialText: string | null }) {
-  const router = useRouter();
-  const [text, setText] = useState(initialText);
-  const [editing, setEditing] = useState(initialText === null);
+export function GoalHome() {
+  const { goal, ready } = useStore();
+  const text = goal.text;
+  const [editing, setEditing] = useState(false);
+
+  // 第一次打开（还没有目标）直接进引导；保存后 text 有值，弹窗自然关闭
+  const needsOnboarding = ready && !text;
 
   return (
     <main className="relative isolate flex min-h-dvh flex-col overflow-hidden">
@@ -60,7 +63,9 @@ export function GoalHome({ initialText }: { initialText: string | null }) {
               </div>
             </div>
           ) : (
-            <p className="text-sm text-zinc-400">正在准备你的目标…</p>
+            <p className="text-sm text-zinc-400">
+              {ready ? "正在准备你的目标…" : "正在读本地数据…"}
+            </p>
           )}
         </div>
       </section>
@@ -69,15 +74,11 @@ export function GoalHome({ initialText }: { initialText: string | null }) {
         TEEN PLAN · 把今天做完的小事，攒成大目标
       </footer>
 
-      {editing ? (
+      {editing || needsOnboarding ? (
         <GoalDialog
           firstVisit={text === null}
           initialText={text ?? ""}
-          onSaved={(next) => {
-            setText(next);
-            setEditing(false);
-            router.refresh();
-          }}
+          onSaved={() => setEditing(false)}
           onClose={text === null ? undefined : () => setEditing(false)}
         />
       ) : null}

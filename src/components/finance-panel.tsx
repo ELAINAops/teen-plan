@@ -5,19 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { FinanceChart } from "@/components/finance-chart";
 import { formatMoney, parseYuanToCents } from "@/lib/money";
 import { isPresetNote, noteGroupsFor } from "@/lib/finance-notes";
-
-export type FinanceEntryView = {
-  id: string;
-  kind: "income" | "expense";
-  amountCents: number;
-  note: string | null;
-  occurredAt: string;
-};
+import { useStore } from "@/lib/local/store";
+import type { FinanceEntry } from "@/lib/local/types";
 
 type Props = {
   planId: string;
   title: string;
-  initialEntries: FinanceEntryView[];
 };
 
 type DateParts = { year: string; month: string; day: string };
@@ -74,8 +67,9 @@ function isoToParts(iso: string): DateParts {
   return { year, month, day };
 }
 
-export function FinancePanel({ planId, title, initialEntries }: Props) {
-  const [entries, setEntries] = useState<FinanceEntryView[]>(initialEntries);
+export function FinancePanel({ planId, title }: Props) {
+  const { plans: plansStore, finance } = useStore();
+  const entries: FinanceEntry[] = plansStore.get(planId)?.entries ?? [];
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -123,7 +117,7 @@ export function FinancePanel({ planId, title, initialEntries }: Props) {
     setError(null);
   }
 
-  function openEdit(entry: FinanceEntryView) {
+  function openEdit(entry: FinanceEntry) {
     const noteText = entry.note ?? "";
     setDraft({
       id: entry.id,
@@ -144,7 +138,7 @@ export function FinancePanel({ planId, title, initialEntries }: Props) {
     setDraft({ ...draft, date: { ...draft.date, [part]: digits.slice(0, max) } });
   }
 
-  function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!draft) return;
 
@@ -163,37 +157,25 @@ export function FinancePanel({ planId, title, initialEntries }: Props) {
     setSaving(true);
     setError(null);
     const editing = Boolean(draft.id);
-    fetch(
-      editing
-        ? `/api/plans/${planId}/finance/${draft.id}`
-        : `/api/plans/${planId}/finance`,
-      {
-        method: editing ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: draft.kind,
-          amountCents,
-          occurredAt,
-          note: draft.note.trim() || null,
-        }),
-      },
-    )
-      .then(async (response) => {
-        const body = await response.json();
-        if (!response.ok) {
-          setError(body?.error?.message ?? "没记上，再试一次");
-          return;
-        }
-        const saved = body.data as FinanceEntryView;
-        setEntries((prev) =>
-          editing
-            ? prev.map((entry) => (entry.id === saved.id ? saved : entry))
-            : [saved, ...prev],
-        );
-        setDraft(null);
-      })
-      .catch(() => setError("网络出问题了，再试一次"))
-      .finally(() => setSaving(false));
+    const payload = {
+      kind: draft.kind,
+      amountCents,
+      occurredAt,
+      note: draft.note.trim() || null,
+    };
+
+    try {
+      if (editing && draft.id) {
+        await finance.update(planId, draft.id, payload);
+      } else {
+        await finance.add(planId, payload);
+      }
+      setDraft(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "没记上，再试一次");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function removeEntry() {
@@ -201,18 +183,11 @@ export function FinancePanel({ planId, title, initialEntries }: Props) {
     setDeleting(true);
     setError(null);
     try {
-      const response = await fetch(`/api/plans/${planId}/finance/${draft.id}`, {
-        method: "DELETE",
-      });
-      if (!response.ok) {
-        setError("没删掉，再试一次");
-        return;
-      }
-      setEntries((prev) => prev.filter((entry) => entry.id !== draft.id));
+      await finance.remove(planId, draft.id);
       setConfirmDelete(false);
       setDraft(null);
     } catch {
-      setError("网络出问题了，再试一次");
+      setError("没删掉，再试一次");
     } finally {
       setDeleting(false);
     }

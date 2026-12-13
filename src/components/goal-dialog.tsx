@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { apiRequest } from "@/lib/client";
+import { useStore } from "@/lib/local/store";
 
 type GoalDialogProps = {
   /** 已保存的目标，编辑时预填 */
   initialText?: string;
   /** 首次进入时的引导动画节奏更长；编辑时更短 */
   firstVisit: boolean;
-  onSaved: (text: string) => void;
+  onSaved: () => void;
   /** 传了才显示「取消」，首次引导不可关闭 */
   onClose?: () => void;
 };
@@ -19,6 +19,7 @@ export function GoalDialog({
   onSaved,
   onClose,
 }: GoalDialogProps) {
+  const { goal } = useStore();
   const [text, setText] = useState(initialText);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -54,12 +55,9 @@ export function GoalDialog({
     setBusy(true);
     setError(null);
     try {
-      await apiRequest("/api/goal", {
-        method: "PUT",
-        body: JSON.stringify({ text: value }),
-      });
+      await goal.set(value);
       setLeaving(true);
-      setTimeout(() => onSaved(value), 300);
+      setTimeout(() => onSaved(), 300);
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存失败，请再试一次");
       setBusy(false);

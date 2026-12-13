@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { weekdayLabel } from "@/lib/jwxt/parse-schedule";
 import { parseSchedule } from "@/lib/jwxt/parse-schedule";
+import { useStore } from "@/lib/local/store";
 
 type PreviewCourse = {
   name: string;
@@ -33,6 +34,7 @@ const ICON = (
 );
 
 export function ImportDialog({ onClose, onImported }: Props) {
+  const { courses: coursesStore } = useStore();
   const [step, setStep] = useState<Step>("form");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,13 +74,12 @@ export function ImportDialog({ onClose, onImported }: Props) {
       setError("没读到课程。确认一下保存的是课表页，而且这个学期已经排了课。");
       return;
     }
-    const current = await fetch("/api/courses")
-      .then((response) => response.json())
-      .catch(() => null);
     setExisting(
-      Array.isArray(current?.data)
-        ? (current.data as { weekday: number; startPeriod: number; endPeriod: number }[])
-        : [],
+      coursesStore.list.map((item) => ({
+        weekday: item.weekday,
+        startPeriod: item.startPeriod,
+        endPeriod: item.endPeriod,
+      })),
     );
     setPreview(courses);
     setSourceUrl(source);
@@ -129,20 +130,11 @@ export function ImportDialog({ onClose, onImported }: Props) {
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch("/api/courses/import", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ courses: usable }),
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        setError(body?.error?.message ?? "写入失败，再试一次");
-        return;
-      }
+      await coursesStore.importMany(usable);
       await onImported();
       onClose();
-    } catch {
-      setError("写入失败，检查一下网络");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "写入失败，再试一次");
     } finally {
       setSaving(false);
     }

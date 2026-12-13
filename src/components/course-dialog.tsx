@@ -3,18 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { WEEKDAYS, type Period } from "@/lib/periods";
 import { COURSE_COLORS, colorOf, randomColorKey } from "@/lib/course-colors";
+import { useStore } from "@/lib/local/store";
+import type { Course as CourseRecord } from "@/lib/local/types";
 
-export type CourseRecord = {
-  id: string;
-  name: string;
-  weekday: number;
-  startPeriod: number;
-  endPeriod: number;
-  weeks: string | null;
-  room: string | null;
-  teacher: string | null;
-  color: string;
-};
+export { type CourseRecord };
+
+
 
 type Props = {
   weekday: number;
@@ -38,6 +32,7 @@ export function CourseDialog({
   onSaved,
   onDeleted,
 }: Props) {
+  const { courses: courseStore } = useStore();
   const [name, setName] = useState(course?.name ?? "");
   const [weeks, setWeeks] = useState(course?.weeks ?? "");
   const [room, setRoom] = useState(course?.room ?? "");
@@ -89,20 +84,10 @@ export function CourseDialog({
         teacher: teacher.trim() || undefined,
         color,
       };
-      const response = await fetch(
-        course ? `/api/courses/${course.id}` : "/api/courses",
-        {
-          method: course ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        },
-      );
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        setError(body?.error?.message ?? "保存失败，请重试");
-        return;
-      }
-      onSaved(body.data as CourseRecord);
+      const saved = course
+        ? await courseStore.update(course.id, payload)
+        : await courseStore.create(payload);
+      onSaved(saved);
     } catch {
       setError("网络异常，请重试");
     } finally {
@@ -114,11 +99,8 @@ export function CourseDialog({
     if (!course) return;
     setSaving(true);
     try {
-      const response = await fetch(`/api/courses/${course.id}`, {
-        method: "DELETE",
-      });
-      if (response.ok || response.status === 404) onDeleted(course.id);
-      else setError("删除失败，请重试");
+      await courseStore.remove(course.id);
+      onDeleted(course.id);
     } catch {
       setError("网络异常，请重试");
     } finally {
