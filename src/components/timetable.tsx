@@ -404,9 +404,11 @@ export function Timetable() {
                     return (
                       <th
                         key={day.value}
-                        className={`border-b border-l border-cyan-100 px-1 py-2 text-center align-middle ${
-                          todayColumn ? "bg-cyan-50/60" : ""
-                        }`}
+                        className={
+                          todayColumn
+                            ? "border-t-2 border-t-cyan-700 border-r-2 border-r-cyan-700 border-b-2 border-b-cyan-700 border-l-2 border-l-cyan-700 bg-cyan-200/80 px-1 py-2 text-center align-middle"
+                            : "border-b border-l border-cyan-100 px-1 py-2 text-center align-middle"
+                        }
                       >
                         <span
                           className={`block text-[10px] font-medium sm:text-[11px] ${
@@ -477,7 +479,9 @@ export function Timetable() {
                           rowSpan={span}
                           className={`border-t border-cyan-100 p-1 align-top ${
                             todayColumn
-                              ? "border-l border-r border-cyan-300 bg-cyan-50/50"
+                              ? `border-l-2 border-l-cyan-700 border-r-2 border-r-cyan-700 bg-cyan-100/70 ${
+                                  block.endPeriod === periods.length ? "border-b-2 border-b-cyan-700" : ""
+                                }`
                               : "border-l border-cyan-100"
                           }`}
                         >
@@ -523,7 +527,9 @@ export function Timetable() {
                         style={{ height: ROW_HEIGHT }}
                         className={`group cursor-pointer border-t border-cyan-100 p-0 align-middle transition [background-image:radial-gradient(#e3f2f5_1px,transparent_1px)] [background-size:16px_16px] ${
                           todayColumn
-                            ? "border-l border-r border-cyan-300 bg-cyan-50/60"
+                            ? `border-l-2 border-l-cyan-700 border-r-2 border-r-cyan-700 bg-cyan-100/70 ${
+                                period.index === periods.length ? "border-b-2 border-b-cyan-700" : ""
+                              }`
                             : `border-l border-cyan-100 ${day.weekend ? "bg-cyan-50/50" : "bg-white/60"}`
                         }`}
                       >
