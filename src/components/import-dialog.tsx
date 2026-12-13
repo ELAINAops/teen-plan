@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { weekdayLabel } from "@/lib/jwxt/parse-schedule";
-import { parseSchedule } from "@/lib/jwxt/parse-schedule";
+import { parseSchedule, parseTermWeek, weekdayLabel } from "@/lib/jwxt/parse-schedule";
+import { addDays, mondayOf, todayISO } from "@/lib/dates";
 import { useStore } from "@/lib/local/store";
 
 type PreviewCourse = {
@@ -34,7 +34,7 @@ const ICON = (
 );
 
 export function ImportDialog({ onClose, onImported }: Props) {
-  const { courses: coursesStore } = useStore();
+  const { courses: coursesStore, term } = useStore();
   const [step, setStep] = useState<Step>("form");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +45,11 @@ export function ImportDialog({ onClose, onImported }: Props) {
   const [raw, setRaw] = useState("");
   const [showRaw, setShowRaw] = useState(false);
   const [fileName, setFileName] = useState("");
+  // 从教务页面里读到的「当前第几周」：导入后据此自动推算学期第一周
+  const [termWeek, setTermWeek] = useState<number | null>(null);
+  const [termLabel, setTermLabel] = useState<string | null>(null);
+  // 文件保存日期（粘贴时用今天），用来把「第 N 周」换算成具体日期
+  const [savedAt, setSavedAt] = useState(todayISO());
   const fileRef = useRef<HTMLInputElement>(null);
 
   // 导入优先：和已有课时间重叠的格子会被这次导入覆盖；导入表里空着的格子保持原样
@@ -69,7 +74,13 @@ export function ImportDialog({ onClose, onImported }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [saving, onClose]);
 
-  async function applyPreview(courses: PreviewCourse[], source: string, extraWarnings: string[] = []) {
+  async function applyPreview(
+    courses: PreviewCourse[],
+    source: string,
+    extraWarnings: string[] = [],
+    termInfo?: { week: number | null; label: string | null },
+    savedOn?: string,
+  ) {
     if (!courses.length) {
       setError("没读到课程。确认一下保存的是课表页，而且这个学期已经排了课。");
       return;
@@ -84,6 +95,9 @@ export function ImportDialog({ onClose, onImported }: Props) {
     setPreview(courses);
     setSourceUrl(source);
     setWarnings(extraWarnings);
+    setTermWeek(termInfo?.week ?? null);
+    setTermLabel(termInfo?.label ?? null);
+    setSavedAt(savedOn ?? todayISO());
     setError(null);
     setStep("preview");
   }
@@ -106,7 +120,8 @@ export function ImportDialog({ onClose, onImported }: Props) {
     setFileName(file.name);
     try {
       const html = await file.text();
-      await applyPreview(toPreviewCourses(html), file.name);
+      const savedOn = new Date(file.lastModified).toISOString().slice(0, 10);
+      await applyPreview(toPreviewCourses(html), file.name, [], parseTermWeek(html), savedOn);
     } catch {
       setError("这个文件读不了，换一个保存下来的 .html 试试");
     }
@@ -119,7 +134,7 @@ export function ImportDialog({ onClose, onImported }: Props) {
       return;
     }
     try {
-      await applyPreview(toPreviewCourses(raw), "粘贴的网页");
+      await applyPreview(toPreviewCourses(raw), "粘贴的网页", [], parseTermWeek(raw), todayISO());
     } catch {
       setError("这段内容解析不了，确认复制的是课表页面的完整源码");
     }
@@ -131,6 +146,11 @@ export function ImportDialog({ onClose, onImported }: Props) {
     setError(null);
     try {
       await coursesStore.importMany(usable);
+      // 教务页面自己带着「当前第 N 周」，按保存日期反推出学期第一周，用户不用再手填
+      if (termWeek && termWeek >= 1) {
+        const firstMonday = addDays(mondayOf(savedAt), -(termWeek - 1) * 7);
+        await term.set(firstMonday);
+      }
       await onImported();
       onClose();
     } catch (error) {
@@ -252,6 +272,20 @@ export function ImportDialog({ onClose, onImported }: Props) {
         ) : (
           <div className="mt-5">
             {sourceUrl ? <p className="mb-2 truncate text-[11px] text-zinc-400">来源：{sourceUrl}</p> : null}
+            {termWeek ? (
+              <p className="mb-2 rounded-xl border border-cyan-200 bg-cyan-50/70 px-3 py-2 text-[11px] leading-relaxed text-cyan-800">
+                教务页面显示当前是<strong>第 {termWeek} 周</strong>
+                {termLabel ? `（${termLabel}）` : ""}，导入后会自动把学期第一周设为{" "}
+                <strong className="tabular-nums">
+                  {addDays(mondayOf(savedAt), -(termWeek - 1) * 7).replaceAll("-", "/")}
+                </strong>
+                ，不用再手填。
+              </p>
+            ) : (
+              <p className="mb-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] leading-relaxed text-amber-700">
+                没在这个页面里找到「当前第几周」。导入后可以在右上角 ⋯ 里补一下学期第一周，或者填「本周是第几周」。
+              </p>
+            )}
             <ul className="max-h-72 space-y-1.5 overflow-y-auto rounded-2xl border border-zinc-100 bg-zinc-50/60 p-2">
               {preview.map((course, index) => (
                 <li

@@ -146,6 +146,18 @@ function cellKey(cell: TableCell): string {
   return `${cell.row}:${cell.col}`;
 }
 
+/** 从教务页面里读出「当前第几周」：正方用隐藏域 dqzc，页头还会写「…学年第 1 学期第 14 周」 */
+export function parseTermWeek(html: string): { week: number | null; label: string | null } {
+  const hidden = /name=["']dqzc["'][^>]*value=["'](\d+)["']/i.exec(html) ?? /value=["'](\d+)["'][^>]*id=["']dqzc["']/i.exec(html);
+  const week = hidden ? Number(hidden[1]) : null;
+
+  const title = /(\d{4}\s*[-–—]\s*\d{4}\s*学年[^<]{0,20}?学期)[^<]{0,10}?第\s*(\d{1,2})\s*周/.exec(html);
+  const label = title ? `${title[1].replace(/\s+/g, "")}第${title[2]}周` : null;
+  const fallbackWeek = week ?? (title ? Number(title[2]) : null);
+
+  return { week: fallbackWeek && fallbackWeek >= 1 && fallbackWeek <= 60 ? fallbackWeek : null, label };
+}
+
 export function parseSchedule(html: string): ParsedCourse[] {
   const tables = parseTables(html);
   const courses = new Map<string, ParsedCourse>();

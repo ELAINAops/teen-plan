@@ -200,7 +200,7 @@ export function Timetable() {
         <div className="mb-3 rounded-2xl border border-cyan-200 bg-white/85 px-3 py-2 text-xs text-cyan-900">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">先设置学期第一周</span>
-            <span className="text-cyan-700/70">设置后才能按周查看过去和未来的课表</span>
+            <span className="text-cyan-700/70">从教务导入会自动识别；也可以在这里手动填</span>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className="text-cyan-800/80">开学第一周的周一</span>
