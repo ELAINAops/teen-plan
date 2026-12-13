@@ -495,7 +495,11 @@ export function Timetable() {
                               })
                             }
                             style={{ height: span * ROW_HEIGHT - 8 }}
-                            className={`flex w-full flex-col overflow-hidden rounded-lg px-1 py-1 text-left transition sm:rounded-xl sm:px-2 sm:py-1.5 ${palette.card}`}
+                            className={`flex w-full flex-col overflow-hidden rounded-lg px-1 py-1 text-left transition sm:rounded-xl sm:px-2 sm:py-1.5 ${palette.card} ${
+                              todayColumn
+                                ? "ring-2 ring-cyan-600 shadow-[0_8px_22px_rgba(8,145,178,0.28)]"
+                                : ""
+                            }`}
                           >
                             <span className="line-clamp-3 break-words text-[10px] font-semibold leading-[1.15] sm:line-clamp-none sm:text-[13px]">
                               {block.name}
