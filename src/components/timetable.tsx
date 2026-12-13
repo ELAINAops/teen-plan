@@ -53,6 +53,9 @@ export function Timetable() {
   const [termSaving, setTermSaving] = useState(false);
   const [termError, setTermError] = useState<string | null>(null);
   const [termDraft, setTermDraft] = useState("");
+  // 「本周是第几周」快捷输入：学生一般只记得周数，不记得学期第一天
+  const [weekDraft, setWeekDraft] = useState("");
+  const [weekError, setWeekError] = useState<string | null>(null);
   // 周视图 / 日历视图
   const [mode, setMode] = useState<"week" | "calendar">("week");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -85,7 +88,7 @@ export function Timetable() {
     const today = todayISO();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAnchorMonday(termStart ? mondayOfWeek(termStart, weekOfDay(termStart, today)) : mondayOf(today));
-    setTermDraft((prev) => prev || mondayOf(today));
+    setTermDraft((prev) => prev || termStart || "");
   }, [termStart]);
 
   const [draft, setDraft] = useState<{
@@ -155,6 +158,19 @@ export function Timetable() {
     }
   }
 
+  /** 按「本周是第 N 周」反推学期第一周的周一 */
+  async function saveTermByWeek(value: string) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 40) {
+      setWeekError("填 1–40 之间的整数");
+      return;
+    }
+    setWeekError(null);
+    // 本周的周一往前推 (N-1) 周，就是第 1 周的周一
+    await saveTerm(addDays(mondayOf(todayISO()), -(n - 1) * 7));
+    setWeekDraft("");
+  }
+
   /** 导入完成后：本地 store 已经更新，关掉弹窗即可 */
   function handleImported() {
     setImportOpen(false);
@@ -181,24 +197,50 @@ export function Timetable() {
   return (
     <>
       {termStart === null ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-cyan-200 bg-white/80 px-3 py-2 text-xs text-cyan-900">
-          <span className="font-semibold">先设置开学第一周的周一</span>
-          <span className="text-cyan-700/70">设置后就能按周查看过去和未来的课表</span>
-          <input
-            type="date"
-            value={termDraft}
-            onChange={(event) => setTermDraft(event.target.value)}
-            className="rounded-lg border border-cyan-200 px-2 py-1 text-xs text-zinc-700 outline-none focus:border-cyan-400"
-          />
-          <button
-            type="button"
-            onClick={() => void saveTerm(termDraft)}
-            disabled={termSaving || !termDraft}
-            className="rounded-full bg-cyan-700 px-3 py-1 text-xs font-semibold text-white transition hover:bg-cyan-800 disabled:opacity-60"
-          >
-            {termSaving ? "保存中…" : "保存"}
-          </button>
-          {termError ? <span className="text-red-500">{termError}</span> : null}
+        <div className="mb-3 rounded-2xl border border-cyan-200 bg-white/85 px-3 py-2 text-xs text-cyan-900">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">先设置学期第一周</span>
+            <span className="text-cyan-700/70">设置后才能按周查看过去和未来的课表</span>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="text-cyan-800/80">开学第一周的周一</span>
+            <input
+              type="date"
+              value={termDraft}
+              onChange={(event) => setTermDraft(event.target.value)}
+              className="rounded-lg border border-cyan-200 px-2 py-1 text-xs text-zinc-700 outline-none focus:border-cyan-400"
+            />
+            <button
+              type="button"
+              onClick={() => void saveTerm(termDraft)}
+              disabled={termSaving || !termDraft}
+              className="rounded-full bg-cyan-700 px-3 py-1 text-xs font-semibold text-white transition hover:bg-cyan-800 disabled:opacity-60"
+            >
+              {termSaving ? "保存中…" : "保存"}
+            </button>
+            <span className="text-cyan-700/40">或</span>
+            <span className="text-cyan-800/80">本周是第</span>
+            <input
+              type="number"
+              min={1}
+              max={40}
+              value={weekDraft}
+              onChange={(event) => setWeekDraft(event.target.value)}
+              placeholder="13"
+              className="w-14 rounded-lg border border-cyan-200 px-2 py-1 text-center text-xs text-zinc-700 outline-none focus:border-cyan-400"
+            />
+            <span className="text-cyan-800/80">周</span>
+            <button
+              type="button"
+              onClick={() => void saveTermByWeek(weekDraft)}
+              disabled={termSaving || !weekDraft}
+              className="rounded-full border border-cyan-300 px-3 py-1 text-xs font-semibold text-cyan-800 transition hover:bg-cyan-50 disabled:opacity-60"
+            >
+              推算并保存
+            </button>
+          </div>
+          {termError ? <p className="mt-1 text-red-500">{termError}</p> : null}
+          {weekError ? <p className="mt-1 text-red-500">{weekError}</p> : null}
         </div>
       ) : null}
 
@@ -314,7 +356,14 @@ export function Timetable() {
                   className="mt-1 w-full rounded-xl border border-cyan-200 px-3 py-1.5 text-xs text-zinc-700 outline-none focus:border-cyan-400"
                 />
 
-                <p className="mt-3 text-[11px] font-semibold text-cyan-700/70">学期第一周的周一</p>
+                <p className="mt-3 text-[11px] font-semibold text-cyan-700/70">
+                  学期第一周的周一
+                  {termStart ? (
+                    <span className="ml-1 font-normal text-cyan-700/60">
+                      （本周第 {weekOfDay(termStart, today)} 周）
+                    </span>
+                  ) : null}
+                </p>
                 <div className="mt-1 flex items-center gap-2">
                   <input
                     type="date"
@@ -332,7 +381,32 @@ export function Timetable() {
                     {termSaving ? "保存中…" : "保存"}
                   </button>
                 </div>
+
+                <p className="mt-3 text-[11px] font-semibold text-cyan-700/70">不知道开学日期？填本周周数</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="shrink-0 text-xs text-cyan-800/80">本周是第</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={40}
+                    value={weekDraft}
+                    onChange={(event) => setWeekDraft(event.target.value)}
+                    placeholder="13"
+                    aria-label="本周是第几周"
+                    className="w-16 rounded-xl border border-cyan-200 px-2 py-1.5 text-center text-xs text-zinc-700 outline-none focus:border-cyan-400"
+                  />
+                  <span className="shrink-0 text-xs text-cyan-800/80">周</span>
+                  <button
+                    type="button"
+                    onClick={() => void saveTermByWeek(weekDraft)}
+                    disabled={termSaving || !weekDraft}
+                    className="ml-auto rounded-full border border-cyan-300 px-3 py-1.5 text-xs font-semibold text-cyan-800 transition hover:bg-cyan-50 disabled:opacity-60"
+                  >
+                    推算并保存
+                  </button>
+                </div>
                 {termError ? <p className="mt-1 text-[11px] text-red-500">{termError}</p> : null}
+                {weekError ? <p className="mt-1 text-[11px] text-red-500">{weekError}</p> : null}
               </>
             ) : null}
 
