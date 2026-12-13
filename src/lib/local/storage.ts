@@ -135,3 +135,27 @@ export async function resetAll(): Promise<AppData> {
   await saveData(next);
   return next;
 }
+
+/** 解析用户选的备份文件：既接受 AppData 本体，也接受 { data, savedAt } 包装 */
+export function parseBackup(text: string): AppData {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("这个文件不是 JSON，可能选错了");
+  }
+  if (!parsed || typeof parsed !== "object") throw new Error("这个文件不像是 TEEN PLAN 的备份");
+
+  const wrapper = parsed as { data?: unknown };
+  const raw = (wrapper.data ?? parsed) as Partial<AppData>;
+  if (typeof raw !== "object" || raw === null) throw new Error("这个文件不像是 TEEN PLAN 的备份");
+  if (!("courses" in raw) && !("plans" in raw) && !("goal" in raw)) {
+    throw new Error("这个文件里没有 TEEN PLAN 的数据");
+  }
+
+  return normalize(raw);
+}
+
+export async function writeData(data: AppData): Promise<void> {
+  await saveData(data);
+}

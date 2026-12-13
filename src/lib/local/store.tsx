@@ -18,7 +18,7 @@ import {
   type MemoryGroup,
   type MemoryPayload,
 } from "@/lib/memory";
-import { loadData, saveData } from "./storage";
+import { loadData, parseBackup, saveData, serialize } from "./storage";
 import {
   emptyData,
   uid,
@@ -121,6 +121,16 @@ type StoreValue = {
     add: (planId: string, input: FinanceInput) => Promise<FinanceEntry>;
     update: (planId: string, entryId: string, patch: Partial<FinanceInput>) => Promise<FinanceEntry>;
     remove: (planId: string, entryId: string) => Promise<void>;
+  };
+  backup: {
+    /** 当前数据的 JSON 文本（含 version / updatedAt） */
+    exportJson: () => string;
+    /** 用备份覆盖本机数据 */
+    importJson: (text: string) => Promise<void>;
+    /** 清空本机数据 */
+    reset: () => Promise<void>;
+    /** 最近一次写入时间 */
+    savedAt: string | null;
   };
   memory: {
     list: MemoryItem[];
@@ -593,7 +603,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
     };
 
-    return { data, ready, error, goal, courses, periods, term, plans, finance, memory };
+    const backup = {
+      exportJson: () => serialize(dataRef.current),
+      importJson: async (text: string) => {
+        const next = parseBackup(text);
+        dataRef.current = next;
+        setData(next);
+        await saveData(next);
+      },
+      reset: async () => {
+        const next = emptyData();
+        next.updatedAt = nowISO();
+        dataRef.current = next;
+        setData(next);
+        await saveData(next);
+      },
+      savedAt: data.updatedAt,
+    };
+
+    return { data, ready, error, goal, courses, periods, term, plans, finance, memory, backup };
   }, [data, ready, error, commit]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
