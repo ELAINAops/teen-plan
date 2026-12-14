@@ -10,6 +10,19 @@ const PLAN_KINDS = [
   { value: "finance", label: "财务计划", hint: "收入支出账本" },
 ] as const;
 
+const PLAN_MODES = [
+  { value: "habit", label: "习惯计划", hint: "每天/每周坚持，没有截止日期" },
+  { value: "goal", label: "目的计划", hint: "有截止日期，做完可以打勾" },
+] as const;
+
+function pad2(value: string) {
+  return value.padStart(2, "0");
+}
+
+function isGoalPlan(plan: Plan) {
+  return plan.kind === "plan" && plan.mode === "goal";
+}
+
 export function PlansBrowser() {
   const { plans: plansStore, ready } = useStore();
   const plans = plansStore.list;
@@ -17,19 +30,27 @@ export function PlansBrowser() {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<"plan" | "finance">("plan");
+  const [mode, setMode] = useState<"habit" | "goal">("habit");
+  const [deadline, setDeadline] = useState({ year: "", month: "", day: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Plan | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  function resetCreate() {
+    setTitle("");
+    setKind("plan");
+    setMode("habit");
+    setDeadline({ year: "", month: "", day: "" });
+    setError(null);
+  }
 
   function closeCreate() {
     if (saving) return;
     setOpen(false);
-    setTitle("");
-    setKind("plan");
-    setError(null);
+    resetCreate();
   }
 
   async function createPlan(event: React.FormEvent) {
@@ -39,14 +60,47 @@ export function PlansBrowser() {
     setSaving(true);
     setError(null);
     try {
-      await plansStore.create({ title: name, kind });
-      setTitle("");
-      setKind("plan");
+      let targetDate: string | null = null;
+      if (kind === "plan" && mode === "goal") {
+        const y = deadline.year.trim();
+        const m = deadline.month.trim();
+        const d = deadline.day.trim();
+        if (!/^\d{4}$/.test(y) || !/^\d{1,2}$/.test(m) || !/^\d{1,2}$/.test(d)) {
+          setError("截止日期不对，检查一下年 / 月 / 日");
+          return;
+        }
+        const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+        if (
+          date.getUTCFullYear() !== Number(y) ||
+          date.getUTCMonth() !== Number(m) - 1 ||
+          date.getUTCDate() !== Number(d)
+        ) {
+          setError("截止日期不对，检查一下年 / 月 / 日");
+          return;
+        }
+        targetDate = `${y}-${pad2(m)}-${pad2(d)}`;
+      }
+      await plansStore.create({
+        title: name,
+        kind,
+        mode: kind === "plan" ? mode : "habit",
+        targetDate,
+      });
       setOpen(false);
+      resetCreate();
     } catch (err) {
       setError(err instanceof Error ? err.message : "创建失败，稍后再试");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function toggleDone(plan: Plan, next: boolean) {
+    setListError(null);
+    try {
+      await plansStore.toggleDone(plan.id, next);
+    } catch (err) {
+      setListError(err instanceof Error ? err.message : "操作失败，再试一次");
     }
   }
 
@@ -62,15 +116,11 @@ export function PlansBrowser() {
   useEffect(() => {
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !saving) {
-        setOpen(false);
-        setTitle("");
-        setKind("plan");
-        setError(null);
-      }
+      if (event.key === "Escape" && !saving) closeCreate();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, saving]);
 
   async function confirmDelete() {
@@ -102,7 +152,12 @@ export function PlansBrowser() {
             </p>
           ) : null}
 
-          {plans.map((plan) => (
+          {listError ? <p className="px-2 text-xs text-red-500">{listError}</p> : null}
+
+          {plans.map((plan) => {
+            const goal = isGoalPlan(plan);
+            const done = plan.status === "done";
+            return (
             <div
               key={plan.id}
               className="group relative flex h-24 w-full items-center justify-between gap-4 rounded-2xl border border-cyan-200 bg-white px-5 transition hover:border-cyan-400 hover:bg-cyan-50/50"
@@ -113,13 +168,57 @@ export function PlansBrowser() {
                 className="absolute inset-0 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700"
               />
 
-              <span className="pointer-events-none min-w-0">
-                <span className="block truncate text-lg font-bold text-cyan-950">{plan.title}</span>
-                {plan.description ? (
-                  <span className="mt-1 block truncate text-[13px] text-zinc-500">
-                    {plan.description}
-                  </span>
+              <span className="pointer-events-none flex min-w-0 items-start gap-2.5">
+                {goal ? (
+                  <button
+                    type="button"
+                    aria-label={done ? `取消完成：${plan.title}` : `标记完成：${plan.title}`}
+                    aria-pressed={done}
+                    title={done ? "取消完成" : "标记为完成"}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      void toggleDone(plan, !done);
+                    }}
+                    className={`pointer-events-auto relative z-10 mt-1 grid size-5 shrink-0 place-items-center rounded-[6px] border-2 transition ${
+                      done
+                        ? "border-cyan-700 bg-cyan-700 text-white"
+                        : "border-cyan-600 bg-white hover:border-cyan-700 hover:bg-cyan-50"
+                    }`}
+                  >
+                    {done ? (
+                      <svg viewBox="0 0 16 16" aria-hidden className="size-3.5" fill="none">
+                        <path
+                          d="M3.5 8.5 6.5 11.5 12.5 4.5"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    ) : null}
+                  </button>
                 ) : null}
+
+                <span className="min-w-0">
+                  <span
+                    className={`block truncate text-lg font-bold ${
+                      done ? "text-zinc-400 line-through" : "text-cyan-950"
+                    }`}
+                  >
+                    {plan.title}
+                  </span>
+                  {goal && plan.targetDate ? (
+                    <span className="mt-0.5 block text-[11px] tabular-nums text-cyan-700/70">
+                      截止 {plan.targetDate.slice(0, 10).replaceAll("-", "/")}
+                    </span>
+                  ) : null}
+                  {plan.description ? (
+                    <span className="mt-1 block truncate text-[13px] text-zinc-500">
+                      {plan.description}
+                    </span>
+                  ) : null}
+                </span>
               </span>
 
               <span className="flex shrink-0 items-center gap-2 text-xs text-cyan-700/70">
@@ -165,7 +264,8 @@ export function PlansBrowser() {
                 </span>
               </span>
             </div>
-          ))}
+            );
+          })}
 
           {/* 最后一个计划下面的「+」矩形：点开后给新计划起名 */}
           <button
@@ -257,6 +357,69 @@ export function PlansBrowser() {
               placeholder="比如：暑假存 2000 块"
               className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200"
             />
+
+            {kind === "plan" ? (
+              <>
+                <p className="mt-4 text-xs font-medium text-zinc-600">计划类型</p>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  {PLAN_MODES.map((option) => {
+                    const active = mode === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setMode(option.value)}
+                        className={`rounded-xl border px-3 py-2 text-left transition ${
+                          active
+                            ? "border-cyan-600 bg-cyan-50 ring-2 ring-cyan-200"
+                            : "border-zinc-200 bg-white hover:border-cyan-300 hover:bg-cyan-50/50"
+                        }`}
+                      >
+                        <span className="block text-sm font-semibold text-cyan-950">{option.label}</span>
+                        <span className="mt-0.5 block text-[11px] text-cyan-700/60">{option.hint}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {mode === "goal" ? (
+                  <>
+                    <label htmlFor="plan-deadline-year" className="mt-4 block text-xs font-medium text-zinc-600">
+                      截止日期
+                    </label>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      {(
+                        [
+                          { key: "year", label: "年", width: "w-24", placeholder: "2026" },
+                          { key: "month", label: "月", width: "w-20", placeholder: "MM" },
+                          { key: "day", label: "日", width: "w-20", placeholder: "DD" },
+                        ] as const
+                      ).map((field) => (
+                        <div key={field.key} className="relative">
+                          <input
+                            id={field.key === "year" ? "plan-deadline-year" : undefined}
+                            inputMode="numeric"
+                            value={deadline[field.key]}
+                            placeholder={field.placeholder}
+                            onChange={(event) => {
+                              const digits = event.target.value.replace(/\D/g, "");
+                              setDeadline({ ...deadline, [field.key]: digits });
+                            }}
+                            maxLength={field.key === "year" ? 4 : 2}
+                            aria-label={field.label}
+                            className={`${field.width} rounded-xl border border-cyan-200 bg-white py-2 pr-7 pl-3 text-sm tabular-nums text-zinc-900 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200`}
+                          />
+                          <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[11px] text-cyan-700/50">
+                            {field.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
+              </>
+            ) : null}
 
             <p className="mt-4 text-xs font-medium text-zinc-600">计划类别</p>
             <div className="mt-1.5 grid grid-cols-2 gap-2">

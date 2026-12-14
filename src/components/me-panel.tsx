@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/local/store";
-import { formatMoney } from "@/lib/money";
 
 type Pending = { kind: "import"; text: string; name: string } | { kind: "reset" } | null;
 
@@ -22,20 +21,12 @@ export function MePanel() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const stats = useMemo(() => {
-    const finance = data.plans.filter((plan) => plan.kind === "finance");
-    const expense = finance.reduce(
-      (sum, plan) =>
-        sum +
-        plan.entries.filter((entry) => entry.kind === "expense").reduce((s, e) => s + e.amountCents, 0),
-      0,
-    );
     return {
       courses: data.courses.length,
       plans: data.plans.length,
       memories: data.memories.length,
       goal: data.goal?.text ?? null,
       termStart: data.settings.termStart,
-      expense,
     };
   }, [data]);
 
@@ -89,19 +80,17 @@ export function MePanel() {
     <main className="mx-auto w-full max-w-3xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
       <header>
         <h1 className="text-2xl font-black tracking-tight text-cyan-950 sm:text-3xl">我</h1>
-        <p className="mt-1 text-sm text-cyan-800/80">数据全在你自己设备上，没有账号、也不上传。</p>
       </header>
 
       <section className="mt-5 rounded-3xl border border-cyan-200 bg-white/85 p-5">
         <h2 className="text-sm font-bold text-cyan-950">本机数据</h2>
         {ready ? (
           <>
-            <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <dl className="mt-3 grid grid-cols-3 gap-3">
               {[
                 { label: "课程", value: `${stats.courses} 门` },
                 { label: "计划", value: `${stats.plans} 个` },
                 { label: "忆盒", value: `${stats.memories} 条` },
-                { label: "累计支出", value: formatMoney(stats.expense) },
               ].map((item) => (
                 <div key={item.label} className="rounded-2xl bg-cyan-50/70 px-3 py-2">
                   <dt className="text-[11px] text-cyan-700/70">{item.label}</dt>

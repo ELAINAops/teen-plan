@@ -68,6 +68,7 @@ function normalize(data: Partial<AppData> | null | undefined): AppData {
     plans: Array.isArray(data.plans)
       ? data.plans.map((plan) => ({
           ...plan,
+          mode: plan.mode === "goal" ? "goal" : "habit",
           tasks: Array.isArray(plan.tasks) ? plan.tasks : [],
           entries: Array.isArray(plan.entries) ? plan.entries : [],
         }))

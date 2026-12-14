@@ -30,6 +30,7 @@ import {
   type Mood,
   type Plan,
   type PlanKind,
+  type PlanMode,
 } from "./types";
 
 const TEXT_LIMIT = 40;
@@ -110,8 +111,9 @@ type StoreValue = {
   plans: {
     list: Plan[];
     get: (id: string) => Plan | undefined;
-    create: (input: { title: string; kind?: PlanKind }) => Promise<Plan>;
+    create: (input: { title: string; kind?: PlanKind; mode?: PlanMode; targetDate?: string | null }) => Promise<Plan>;
     remove: (id: string) => Promise<void>;
+    toggleDone: (id: string, done: boolean) => Promise<void>;
     settle: (
       id: string,
       input: { outcome: "done" | "dropped"; note?: string; mood?: Mood | null; dropNote?: string },
@@ -403,25 +405,45 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
     };
 
-    const planList = [...data.plans].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    // 排序：习惯计划（默认，含财务报表）在前；目的计划在后，按截止日期从近到远（没有日期的排最后）
+    const planList = [...data.plans].sort((a, b) => {
+      const aGoal = a.kind === "plan" && a.mode === "goal" ? 1 : 0;
+      const bGoal = b.kind === "plan" && b.mode === "goal" ? 1 : 0;
+      if (aGoal !== bGoal) return aGoal - bGoal;
+      if (aGoal === 1) {
+        const ad = a.targetDate?.slice(0, 10) ?? "9999-12-31";
+        const bd = b.targetDate?.slice(0, 10) ?? "9999-12-31";
+        if (ad !== bd) return ad < bd ? -1 : 1;
+      }
+      return a.createdAt < b.createdAt ? 1 : -1;
+    });
 
     const plans = {
       list: planList,
       get: (id: string) => planList.find((plan) => plan.id === id),
-      create: async (input: { title: string; kind?: PlanKind }) => {
+      create: async (input: { title: string; kind?: PlanKind; mode?: PlanMode; targetDate?: string | null }) => {
         const title = input.title.trim().slice(0, 80);
         if (!title) throw new Error("给计划起个名字吧");
+        const kind: PlanKind = input.kind === "finance" ? "finance" : "plan";
+        const mode: PlanMode = kind === "plan" && input.mode === "goal" ? "goal" : "habit";
+        let targetDate: string | null = null;
+        if (mode === "goal") {
+          const date = input.targetDate?.slice(0, 10) ?? "";
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("目的计划要填截止日期（年 / 月 / 日）");
+          targetDate = date;
+        }
         const plan: Plan = {
           id: uid(),
           title,
           description: null,
-          kind: input.kind === "finance" ? "finance" : "plan",
+          kind,
+          mode,
           category: "life",
           status: "active",
           outcome: null,
           dropNote: null,
           completedAt: null,
-          targetDate: null,
+          targetDate,
           createdAt: nowISO(),
           updatedAt: nowISO(),
           tasks: [],
@@ -438,6 +460,52 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           );
           return { ...current, plans, memories };
         });
+      },
+      // 列表里的小勾选框：打勾 = 完成并写一条「做完」进忆盒；取消勾 = 回到进行中，同时撤掉那条「做完」
+      toggleDone: async (id: string, done: boolean) => {
+        const plan = dataRef.current.plans.find((item) => item.id === id);
+        if (!plan) throw new Error("计划不存在");
+        if (plan.kind !== "plan" || plan.mode !== "goal") throw new Error("只有目的计划可以打勾");
+        const at = nowISO();
+
+        if (done) {
+          const doneTasks = plan.tasks.filter((task) => task.done).length;
+          const memory: MemoryItem = {
+            id: uid(),
+            planId: plan.id,
+            kind: "done",
+            titleSnapshot: plan.title,
+            progressDone: doneTasks,
+            progressTotal: plan.tasks.length,
+            note: null,
+            mood: null,
+            occurredAt: at,
+          };
+          commit((current) => ({
+            ...current,
+            plans: current.plans.map((item) =>
+              item.id === id
+                ? { ...item, status: "done", outcome: "done", completedAt: at, dropNote: null, updatedAt: at }
+                : item,
+            ),
+            memories: [
+              memory,
+              ...current.memories.filter(
+                (item) => !(item.planId === id && (item.kind === "done" || item.kind === "dropped")),
+              ),
+            ],
+          }));
+        } else {
+          commit((current) => ({
+            ...current,
+            plans: current.plans.map((item) =>
+              item.id === id
+                ? { ...item, status: "active", outcome: null, completedAt: null, updatedAt: at }
+                : item,
+            ),
+            memories: current.memories.filter((item) => !(item.planId === id && item.kind === "done")),
+          }));
+        }
       },
       settle: async (
         id: string,
