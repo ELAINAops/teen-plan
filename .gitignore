@@ -1,4 +1,4 @@
-﻿# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
 /node_modules
@@ -47,3 +47,6 @@ next-env.d.ts
 
 # 数据库本地备份
 /prisma/backups/
+
+# 从旧 SQLite 导出的个人恢复备份（含个人课表，不提交）
+旧数据恢复备份.json

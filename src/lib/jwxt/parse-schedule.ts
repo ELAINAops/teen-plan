@@ -147,6 +147,15 @@ function cellKey(cell: TableCell): string {
 }
 
 /** 从教务页面里读出「当前第几周」：正方用隐藏域 dqzc，页头还会写「…学年第 1 学期第 14 周」 */
+/** 教务页面是「周课表」还是「全部课表」：周课表只包含当前这一周的课，其它周次（单周/双周/前半学期）看不到 */
+export function isSingleWeekPage(html: string): boolean {
+  const weekTable = /<table[^>]*id=["']zkb["'][^>]*>/.test(html);
+    // 全部课表表格必须紧跟在 #qbkb 容器里；别用贪婪的「后面某处有 <table」把 JS 模板误判进来
+  const allTab = /id=["']qbkb["'][^>]*>\s*<table/i.test(html);
+  const hasWeekTitle = /第\s*\d{1,2}\s*周/.test(html);
+  // 只有周课表、没有全部课表表格、又带「第N周」标题 → 就是周课表
+  return weekTable && !allTab && hasWeekTitle;
+}
 export function parseTermWeek(html: string): { week: number | null; label: string | null } {
   const hidden = /name=["']dqzc["'][^>]*value=["'](\d+)["']/i.exec(html) ?? /value=["'](\d+)["'][^>]*id=["']dqzc["']/i.exec(html);
   const week = hidden ? Number(hidden[1]) : null;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { parseSchedule, parseTermWeek, weekdayLabel } from "@/lib/jwxt/parse-schedule";
+import { isSingleWeekPage, parseSchedule, parseTermWeek, weekdayLabel } from "@/lib/jwxt/parse-schedule";
 import { addDays, mondayOf, todayISO } from "@/lib/dates";
 import { useStore } from "@/lib/local/store";
 
@@ -114,6 +114,16 @@ export function ImportDialog({ onClose, onImported }: Props) {
     }));
   }
 
+  /** 周课表只含当前第 N 周要上的课，不在本周的课（单周/双周/其它周次）根本不在页面里 */
+  function weekWarnings(html: string): string[] {
+    if (!isSingleWeekPage(html)) return [];
+    const { week } = parseTermWeek(html);
+    return [
+      `这是教务的「周课表」${week ? `（第 ${week} 周）` : ""}，只包含这一周要上的课：不在本周的课（单周 / 双周 / 其它周次）不会出现在这里。` +
+        "要一次导入整学期的全部课程，请回教务点「全部课表」再保存一次。",
+    ];
+  }
+
   async function handleFile(file: File | undefined) {
     if (!file) return;
     setError(null);
@@ -121,7 +131,7 @@ export function ImportDialog({ onClose, onImported }: Props) {
     try {
       const html = await file.text();
       const savedOn = new Date(file.lastModified).toISOString().slice(0, 10);
-      await applyPreview(toPreviewCourses(html), file.name, [], parseTermWeek(html), savedOn);
+      await applyPreview(toPreviewCourses(html), file.name, weekWarnings(html), parseTermWeek(html), savedOn);
     } catch {
       setError("这个文件读不了，换一个保存下来的 .html 试试");
     }
@@ -134,7 +144,7 @@ export function ImportDialog({ onClose, onImported }: Props) {
       return;
     }
     try {
-      await applyPreview(toPreviewCourses(raw), "粘贴的网页", [], parseTermWeek(raw), todayISO());
+      await applyPreview(toPreviewCourses(raw), "粘贴的网页", weekWarnings(raw), parseTermWeek(raw), todayISO());
     } catch {
       setError("这段内容解析不了，确认复制的是课表页面的完整源码");
     }
@@ -211,7 +221,7 @@ export function ImportDialog({ onClose, onImported }: Props) {
 
             <ol className="mt-4 space-y-1 text-[11px] leading-relaxed text-zinc-500">
               <li>1. 在新标签页里用学号密码登录（学校现在统一走身份认证，验证码也在那边填）。</li>
-              <li>2. 进「课表查询」把课表打开（如果页面上有「必修/选修」之类的切换，先切到能看到全部课的视图），按 Ctrl+S 存成网页（.html），或者 Ctrl+U 看源码后全选复制。</li>
+              <li>2. 进「课表查询」，先点<strong>「全部课表」</strong>选项卡（不要用默认的「周课表」——它只有本周的课，其它周次的课不在里面），再按 Ctrl+S 存成网页（.html），或者 Ctrl+U 看源码后全选复制。</li>
               <li>3. 回到这里选文件（或粘贴源码），确认预览后导入。</li>
             </ol>
 
@@ -309,7 +319,13 @@ export function ImportDialog({ onClose, onImported }: Props) {
               ))}
             </ul>
 
-            {warnings.length ? <p className="mt-2 text-[11px] text-amber-600">{warnings.join("；")}</p> : null}
+            {warnings.length ? (
+              <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                {warnings.map((warning) => (
+                  <p key={warning}>⚠️ {warning}</p>
+                ))}
+              </div>
+            ) : null}
 
             <div className="mt-5 flex items-center justify-between gap-3">
               <button
