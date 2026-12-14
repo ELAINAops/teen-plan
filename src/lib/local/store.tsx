@@ -31,6 +31,8 @@ import {
   type Plan,
   type PlanKind,
   type PlanMode,
+  type Task,
+  type TaskStage,
 } from "./types";
 
 const TEXT_LIMIT = 40;
@@ -56,6 +58,18 @@ function cleanPeriod(value: unknown): number | null {
 function toCents(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.round(Math.abs(value));
+}
+
+/** 严格的 YYYY-MM-DD 校验（2 月 30 日这类日期会被拒绝） */
+function isDateOnly(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
 }
 
 export type CourseInput = {
@@ -114,6 +128,10 @@ type StoreValue = {
     create: (input: { title: string; kind?: PlanKind; mode?: PlanMode; targetDate?: string | null }) => Promise<Plan>;
     remove: (id: string) => Promise<void>;
     toggleDone: (id: string, done: boolean) => Promise<void>;
+    /** 普通计划里的「具体计划」 */
+    addTask: (planId: string, input: { title: string; stage: TaskStage; dueDate: string }) => Promise<Task>;
+    toggleTask: (planId: string, taskId: string, done: boolean) => Promise<void>;
+    removeTask: (planId: string, taskId: string) => Promise<void>;
     settle: (
       id: string,
       input: { outcome: "done" | "dropped"; note?: string; mood?: Mood | null; dropNote?: string },
@@ -506,6 +524,67 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             memories: current.memories.filter((item) => !(item.planId === id && item.kind === "done")),
           }));
         }
+      },
+      addTask: async (planId: string, input: { title: string; stage: TaskStage; dueDate: string }) => {
+        const plan = dataRef.current.plans.find((item) => item.id === planId);
+        if (!plan) throw new Error("计划不存在");
+        if (plan.kind !== "plan") throw new Error("只有普通计划可以添加具体计划");
+        const title = clampText(input.title, 80);
+        if (!title) throw new Error("给具体计划起个名字吧");
+        const stage: TaskStage =
+          input.stage === "ongoing" || input.stage === "finish" ? input.stage : "start";
+        if (!isDateOnly(input.dueDate)) throw new Error("截止时间要按年 / 月 / 日填好");
+        const at = nowISO();
+        const task: Task = {
+          id: uid(),
+          title,
+          stage,
+          done: false,
+          dueDate: input.dueDate,
+          position: plan.tasks.length,
+          createdAt: at,
+          updatedAt: at,
+        };
+        commit((current) => ({
+          ...current,
+          plans: current.plans.map((item) =>
+            item.id === planId ? { ...item, tasks: [...item.tasks, task], updatedAt: at } : item,
+          ),
+        }));
+        return task;
+      },
+      toggleTask: async (planId: string, taskId: string, done: boolean) => {
+        const plan = dataRef.current.plans.find((item) => item.id === planId);
+        if (!plan) throw new Error("计划不存在");
+        if (!plan.tasks.some((task) => task.id === taskId)) throw new Error("具体计划不存在");
+        const at = nowISO();
+        commit((current) => ({
+          ...current,
+          plans: current.plans.map((item) =>
+            item.id === planId
+              ? {
+                  ...item,
+                  updatedAt: at,
+                  tasks: item.tasks.map((task) =>
+                    task.id === taskId ? { ...task, done, updatedAt: at } : task,
+                  ),
+                }
+              : item,
+          ),
+        }));
+      },
+      removeTask: async (planId: string, taskId: string) => {
+        const plan = dataRef.current.plans.find((item) => item.id === planId);
+        if (!plan) throw new Error("计划不存在");
+        const at = nowISO();
+        commit((current) => ({
+          ...current,
+          plans: current.plans.map((item) =>
+            item.id === planId
+              ? { ...item, updatedAt: at, tasks: item.tasks.filter((task) => task.id !== taskId) }
+              : item,
+          ),
+        }));
       },
       settle: async (
         id: string,

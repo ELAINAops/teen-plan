@@ -14,10 +14,14 @@ export type Course = {
   updatedAt: string;
 };
 
+export type TaskStage = "start" | "ongoing" | "finish";
+
 export type Task = {
   id: string;
   title: string;
+  stage: TaskStage;
   done: boolean;
+  /** 计划截止时间（YYYY-MM-DD）；列表按它从近到远排 */
   dueDate: string | null;
   position: number;
   createdAt: string;

@@ -69,7 +69,14 @@ function normalize(data: Partial<AppData> | null | undefined): AppData {
       ? data.plans.map((plan) => ({
           ...plan,
           mode: plan.mode === "goal" ? "goal" : "habit",
-          tasks: Array.isArray(plan.tasks) ? plan.tasks : [],
+          tasks: (Array.isArray(plan.tasks) ? plan.tasks : []).map((task) => ({
+            ...task,
+            stage: task.stage === "ongoing" || task.stage === "finish" ? task.stage : "start",
+            dueDate:
+              typeof task.dueDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(task.dueDate)
+                ? task.dueDate.slice(0, 10)
+                : null,
+          })),
           entries: Array.isArray(plan.entries) ? plan.entries : [],
         }))
       : [],
