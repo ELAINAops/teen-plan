@@ -47,6 +47,20 @@ npm run package                     # 打包：根目录 release/TEEN PLAN-win32
 - 用户数据（IndexedDB）存在 `%APPDATA%\teen-plan-desktop`，卸载/换电脑前在应用内「我 → 导出备份」。
 - 可用环境变量：`TEENPLAN_CAPTURE=<png路径>`（启动后截图并退出，用于自动化验证）、`TEENPLAN_ROUTE=/courses`（指定启动路由）、`TEENPLAN_USER_DATA=<目录>`（隔离数据目录）。
 
+### Android APK
+
+`android/` 是一个手写的 Android WebView 壳（不依赖 Gradle / Android Studio）：静态站点全部打进 `assets`，通过拦截 `https://appassets.androidplatform.net/` 提供，保证 localStorage / IndexedDB 的源是固定的（数据保存在应用里）。外链会在系统浏览器打开，返回键优先在 WebView 里后退。
+
+```powershell
+npm run build                                        # 先生成 out/
+powershell -ExecutionPolicy Bypass -File android\build.ps1   # 产物：release\TEEN PLAN.apk
+```
+
+- 需要的 Android SDK 组件：`build-tools` 35（aapt2 / d8 / zipalign / apksigner）和 `platform-35` 的 `android.jar`；脚本默认从 `-Sdk D:\dsh\.artifacts\android-sdk` 查找，可传 `-Sdk <你的 SDK 根目录>`。
+- 签名 key 在 `android/keystore/teenplan.keystore`（alias / 口令都是 `teenplan`）；**请备份**，以后发新版本必须用同一把 key，否则只能卸载重装。该目录不进 git。
+- 最低 Android 7.0（API 24），targetSdk 34；APK 的数据与浏览器/Windows 版互相独立，换设备请用「我 → 导出备份 / 导入备份」。
+- 构建脚本会自动把 `out/` 复制到 `android/app/src/main/assets/`（git 忽略）、把资源/源码复制到英文临时目录再调 SDK 工具（aapt2 不支持含中文的路径）。
+
 ## 数据存在哪
 
 - 主存储：**IndexedDB**，数据库 `teen-plan`，对象仓库 `state`，键 `app`（`src/lib/local/storage.ts`）。

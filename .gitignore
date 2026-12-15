@@ -55,3 +55,8 @@ next-env.d.ts
 /desktop/node_modules/
 /desktop/renderer/
 /release/
+
+# Android APK
+/android/build/
+/android/app/src/main/assets/
+/android/keystore/
