@@ -59,54 +59,83 @@ function MemoryRow({
 
   return (
     <div className="border-b border-zinc-100 last:border-b-0">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        className="flex w-full items-start gap-3 rounded-xl px-3 py-4 text-left transition hover:bg-cyan-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700 sm:py-3.5"
-      >
-        <span
-          aria-hidden
-          className={
-            dropped
-              ? "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-zinc-400 text-[9px] text-zinc-400"
-              : free
-                ? "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] border-cyan-600/50 bg-white text-[9px] text-cyan-700"
-                : "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-cyan-700 text-[9px] leading-none text-white"
-          }
+      <div className="flex items-start">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          className="flex min-w-0 flex-1 items-start gap-3 rounded-xl px-3 py-4 text-left transition hover:bg-cyan-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700 sm:py-3.5"
         >
-          {dropped ? "·" : free ? "" : "✓"}
-        </span>
-
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-base font-bold text-cyan-950 sm:text-[15px]">
-            {item.titleSnapshot}
+          <span
+            aria-hidden
+            className={
+              dropped
+                ? "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-zinc-400 text-[9px] text-zinc-400"
+                : free
+                  ? "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-[1.5px] border-cyan-600/50 bg-white text-[9px] text-cyan-700"
+                  : "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-cyan-700 text-[9px] leading-none text-white"
+            }
+          >
+            {dropped ? "·" : free ? "" : "✓"}
           </span>
-          {item.note ? (
-            <span className="mt-1 block truncate text-xs text-zinc-500">{item.note}</span>
-          ) : (
-            <span className="mt-1 block truncate text-xs text-zinc-400">
-              {dropped ? "先放下了" : free ? "自己写的" : "做完啦"} · 点开可以留一句话
-            </span>
-          )}
-          {item.photo ? (
-            <span className="mt-2 block">
-              {/* 本地 data URL，不需要 next/image 优化 */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={item.photo}
-                alt=""
-                className="h-16 w-16 rounded-xl border border-cyan-100 object-cover"
-              />
-            </span>
-          ) : null}
-        </span>
 
-        <span className="shrink-0 text-right text-[11px] leading-relaxed text-zinc-400">
-          <span className="block font-semibold text-zinc-500">{dayLabel(date)}</span>
-          {pct ? <span className="block">{pct}</span> : null}
-        </span>
-      </button>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-base font-bold text-cyan-950 sm:text-[15px]">
+              {item.titleSnapshot}
+            </span>
+            {item.note ? (
+              <span className="mt-1 block truncate text-xs text-zinc-500">{item.note}</span>
+            ) : (
+              <span className="mt-1 block truncate text-xs text-zinc-400">
+                {dropped ? "先放下了" : free ? "自己写的" : "做完啦"} · 点开可以留一句话
+              </span>
+            )}
+            {item.photo ? (
+              <span className="mt-2 block">
+                {/* 本地 data URL，不需要 next/image 优化 */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={item.photo}
+                  alt=""
+                  className="h-16 w-16 rounded-xl border border-cyan-100 object-cover"
+                />
+              </span>
+            ) : null}
+          </span>
+
+          <span className="shrink-0 text-right text-[11px] leading-relaxed text-zinc-400">
+            <span className="block font-semibold text-zinc-500">{dayLabel(date)}</span>
+            {pct ? <span className="block">{pct}</span> : null}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={remove}
+          disabled={removing}
+          aria-label={`删除这条回忆：${item.titleSnapshot}`}
+          title="删除这条回忆"
+          className="mt-4 grid size-8 shrink-0 place-items-center rounded-full text-cyan-700/60 transition hover:bg-red-50 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 disabled:opacity-50 sm:mt-3.5"
+        >
+          <svg
+            aria-hidden
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="size-4"
+          >
+            <path d="M4 7h16" />
+            <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" />
+            <path d="M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12" />
+            <path d="M10 11v6M14 11v6" />
+          </svg>
+        </button>
+      </div>
+
+      {error && !expanded ? <p className="px-3 pb-3 pl-10 text-xs text-red-500">{error}</p> : null}
 
       {expanded ? (
         <div className="px-3 pb-4 pl-10">
@@ -180,14 +209,6 @@ function MemoryRow({
                 {item.planId ? "计划已删除" : "这条不挂计划"}
               </span>
             )}
-            <button
-              type="button"
-              onClick={remove}
-              disabled={removing}
-              className="ml-auto rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 transition hover:bg-red-50 hover:text-red-500 disabled:opacity-60"
-            >
-              {removing ? "拿走中…" : "从盒子里拿走"}
-            </button>
           </div>
         </div>
       ) : null}
