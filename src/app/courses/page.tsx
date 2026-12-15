@@ -7,10 +7,12 @@ export const metadata: Metadata = { title: "课程" };
 
 export default function CoursesPage() {
   return (
-    <main className="mx-auto w-full max-w-7xl px-3 pb-24 pt-4 sm:px-6 sm:pt-6 lg:px-8">
-      <Brand />
+    <main className="mx-auto w-full max-w-7xl px-2 pb-20 pt-3 sm:px-6 sm:pb-24 sm:pt-6 lg:px-8">
+      <div className="px-1 sm:px-0">
+        <Brand />
+      </div>
 
-      <div className="mt-4 sm:mt-6">
+      <div className="mt-2 sm:mt-6">
         <Suspense fallback={<div className="h-72 animate-pulse rounded-3xl bg-white/60" />}>
           <Timetable />
         </Suspense>

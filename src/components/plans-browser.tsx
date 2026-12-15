@@ -140,8 +140,8 @@ export function PlansBrowser() {
   return (
     <>
       {/* 浏览矩形：每个计划一张等高等宽的圆角矩形，纵向排列 */}
-      <div className="rounded-3xl border-2 border-cyan-700 bg-white/85 p-3 shadow-sm sm:p-5">
-        <div className="flex flex-col gap-3">
+      <div className="flex flex-1 flex-col rounded-2xl border-2 border-cyan-700 bg-white/85 p-2 shadow-sm sm:rounded-3xl sm:p-5">
+        <div className="flex flex-1 flex-col gap-2.5 sm:gap-3">
           {loading ? (
             <div className="h-24 w-full animate-pulse rounded-2xl bg-cyan-50" />
           ) : null}
@@ -160,7 +160,7 @@ export function PlansBrowser() {
             return (
             <div
               key={plan.id}
-              className="group relative flex h-24 w-full items-center justify-between gap-4 rounded-2xl border border-cyan-200 bg-white px-5 transition hover:border-cyan-400 hover:bg-cyan-50/50"
+              className="group relative flex min-h-28 w-full items-center justify-between gap-3 rounded-2xl border border-cyan-200 bg-white px-4 py-4 transition hover:border-cyan-400 hover:bg-cyan-50/50 sm:h-24 sm:min-h-0 sm:gap-4 sm:px-5 sm:py-0"
             >
               <Link
                 href={`/plan?id=${plan.id}`}
@@ -209,12 +209,12 @@ export function PlansBrowser() {
                     {plan.title}
                   </span>
                   {goal && plan.targetDate ? (
-                    <span className="mt-0.5 block text-[11px] tabular-nums text-cyan-700/70">
+                    <span className="mt-0.5 block text-xs tabular-nums text-cyan-700/70">
                       截止 {plan.targetDate.slice(0, 10).replaceAll("-", "/")}
                     </span>
                   ) : null}
                   {plan.description ? (
-                    <span className="mt-1 block truncate text-[13px] text-zinc-500">
+                    <span className="mt-1 line-clamp-2 text-[13px] text-zinc-500 sm:truncate">
                       {plan.description}
                     </span>
                   ) : null}
@@ -274,7 +274,7 @@ export function PlansBrowser() {
               setOpen(true);
               setError(null);
             }}
-            className="flex h-16 w-full items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-cyan-300 bg-cyan-50/40 text-sm font-semibold text-cyan-800 transition hover:border-cyan-500 hover:bg-cyan-50"
+            className="mt-auto flex h-16 w-full items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-cyan-300 bg-cyan-50/40 text-sm font-semibold text-cyan-800 transition hover:border-cyan-500 hover:bg-cyan-50"
           >
             <span
               aria-hidden

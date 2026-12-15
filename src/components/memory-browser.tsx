@@ -62,7 +62,7 @@ function MemoryRow({
         type="button"
         onClick={onToggle}
         aria-expanded={expanded}
-        className="flex w-full items-start gap-3 rounded-xl px-3 py-3.5 text-left transition hover:bg-cyan-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700"
+        className="flex w-full items-start gap-3 rounded-xl px-3 py-4 text-left transition hover:bg-cyan-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700 sm:py-3.5"
       >
         <span
           aria-hidden
@@ -78,7 +78,7 @@ function MemoryRow({
         </span>
 
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-bold text-cyan-950">
+          <span className="block truncate text-base font-bold text-cyan-950 sm:text-[15px]">
             {item.titleSnapshot}
           </span>
           {item.note ? (
@@ -214,6 +214,7 @@ export function MemoryBrowser() {
 
   return (
     <>
+      <div className="flex flex-1 flex-col">
       <div className="flex items-baseline justify-between gap-3">
         <h1 className="text-3xl font-black tracking-tight text-zinc-900 sm:text-4xl">忆盒</h1>
         {years.length > 1 ? (
@@ -252,9 +253,9 @@ export function MemoryBrowser() {
         </p>
       ) : null}
 
-      <div className="mt-4">
+      <div className="mt-4 flex flex-1 flex-col">
         {loading ? (
-          <div className="rounded-3xl border-2 border-cyan-700 bg-white/85 p-4">
+          <div className="flex flex-1 flex-col rounded-3xl border-2 border-cyan-700 bg-white/85 p-4">
             <div className="space-y-3">
               {[0, 1, 2].map((key) => (
                 <div key={key} className="h-12 animate-pulse rounded-xl bg-cyan-50" />
@@ -262,7 +263,7 @@ export function MemoryBrowser() {
             </div>
           </div>
         ) : empty ? (
-          <div className="rounded-3xl border-2 border-cyan-700 bg-white/85 px-6 py-14 text-center">
+          <div className="flex flex-1 flex-col justify-center rounded-2xl border-2 border-cyan-700 bg-white/85 px-4 py-12 text-center sm:rounded-3xl sm:px-6 sm:py-14">
             <div className="mx-auto grid size-16 place-items-center rounded-3xl border border-cyan-100 bg-white text-2xl shadow-sm">
               <span aria-hidden>🎁</span>
             </div>
@@ -290,7 +291,7 @@ export function MemoryBrowser() {
             </div>
           </div>
         ) : (
-          <div className="rounded-3xl border-2 border-cyan-700 bg-white/85 p-2 sm:p-3">
+          <div className="flex flex-1 flex-col rounded-2xl border-2 border-cyan-700 bg-white/85 p-1.5 sm:rounded-3xl sm:p-3">
             {groups.map((group) => (
               <div key={group.key}>
                 <p className="px-3 pb-1.5 pt-3 text-[10.5px] font-extrabold tracking-[0.22em] text-zinc-400">
@@ -315,7 +316,7 @@ export function MemoryBrowser() {
                 setCompose(true);
                 setError(null);
               }}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-cyan-300 bg-cyan-50/40 py-3.5 text-sm font-semibold text-cyan-800 transition hover:border-cyan-500 hover:bg-cyan-50"
+              className="mt-auto flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-cyan-300 bg-cyan-50/40 py-4 text-sm font-semibold text-cyan-800 transition hover:border-cyan-500 hover:bg-cyan-50"
             >
               <span
                 aria-hidden
@@ -327,6 +328,7 @@ export function MemoryBrowser() {
             </button>
           </div>
         )}
+      </div>
       </div>
 
       {compose ? (

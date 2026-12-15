@@ -77,28 +77,28 @@ export function MePanel() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
+    <main className="mx-auto w-full max-w-3xl px-2 pb-20 pt-4 sm:px-6 sm:pb-24 sm:pt-8">
       <header>
-        <h1 className="text-2xl font-black tracking-tight text-cyan-950 sm:text-3xl">我</h1>
+        <h1 className="px-3 text-3xl font-black tracking-tight text-cyan-950 sm:px-0 sm:text-3xl">我</h1>
       </header>
 
-      <section className="mt-5 rounded-3xl border border-cyan-200 bg-white/85 p-5">
+      <section className="mt-4 rounded-2xl border border-cyan-200 bg-white/85 p-4 sm:mt-5 sm:rounded-3xl sm:p-5">
         <h2 className="text-sm font-bold text-cyan-950">本机数据</h2>
         {ready ? (
           <>
-            <dl className="mt-3 grid grid-cols-3 gap-3">
+            <dl className="mt-4 flex flex-col gap-2.5 sm:mt-3 sm:grid sm:grid-cols-3 sm:gap-3">
               {[
                 { label: "课程", value: `${stats.courses} 门` },
                 { label: "计划", value: `${stats.plans} 个` },
                 { label: "忆盒", value: `${stats.memories} 条` },
               ].map((item) => (
-                <div key={item.label} className="rounded-2xl bg-cyan-50/70 px-3 py-2">
-                  <dt className="text-[11px] text-cyan-700/70">{item.label}</dt>
-                  <dd className="mt-0.5 text-base font-black tabular-nums text-cyan-950">{item.value}</dd>
+                <div key={item.label} className="flex items-center justify-between gap-3 rounded-2xl bg-cyan-50/70 px-4 py-3.5 sm:block sm:px-3 sm:py-2">
+                  <dt className="text-sm text-cyan-700/70 sm:text-[11px]">{item.label}</dt>
+                  <dd className="text-2xl font-black tabular-nums text-cyan-950 sm:mt-0.5 sm:text-base">{item.value}</dd>
                 </div>
               ))}
             </dl>
-            <p className="mt-3 line-clamp-1 text-xs text-cyan-800/70">
+            <p className="mt-4 line-clamp-2 text-[13px] text-cyan-800/70 sm:mt-3 sm:line-clamp-1 sm:text-xs">
               目标：{stats.goal ? stats.goal : "还没写"} ｜ 学期第一周：{stats.termStart ?? "未设置"}
             </p>
           </>
@@ -107,30 +107,30 @@ export function MePanel() {
         )}
       </section>
 
-      <section className="mt-4 rounded-3xl border border-cyan-200 bg-white/85 p-5">
+      <section className="mt-3 rounded-2xl border border-cyan-200 bg-white/85 p-4 sm:mt-4 sm:rounded-3xl sm:p-5">
         <h2 className="text-sm font-bold text-cyan-950">备份与迁移</h2>
         <p className="mt-1 text-xs leading-relaxed text-cyan-800/70">
           换手机、换浏览器，或者以后装成 APK 之前，先导出一份 JSON；在新设备上导入就能全部搬过去。
         </p>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-2">
           <button
             type="button"
             onClick={exportBackup}
-            className="rounded-full bg-cyan-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-cyan-800"
+            className="w-full rounded-full bg-cyan-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-cyan-800 sm:w-auto sm:py-2"
           >
             导出备份（.json）
           </button>
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="rounded-full border border-cyan-300 px-4 py-2 text-sm font-semibold text-cyan-800 transition hover:bg-cyan-50"
+            className="w-full rounded-full border border-cyan-300 px-4 py-3 text-sm font-semibold text-cyan-800 transition hover:bg-cyan-50 sm:w-auto sm:py-2"
           >
             导入备份
           </button>
           <button
             type="button"
             onClick={() => setPending({ kind: "reset" })}
-            className="rounded-full border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-50"
+            className="w-full rounded-full border border-rose-200 px-4 py-3 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 sm:w-auto sm:py-2"
           >
             清空本机数据
           </button>
@@ -149,10 +149,10 @@ export function MePanel() {
         {error ? <p className="mt-3 text-xs text-rose-500">{error}</p> : null}
       </section>
 
-      <div className="mt-5">
+      <div className="mt-4 px-3 sm:mt-5 sm:px-0">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 rounded-full border border-cyan-200 bg-white/80 px-3 py-1.5 text-xs font-semibold text-cyan-800 transition hover:bg-white"
+          className="inline-flex items-center gap-1.5 rounded-full border border-cyan-200 bg-white/80 px-4 py-2.5 text-sm font-semibold text-cyan-800 transition hover:bg-white sm:px-3 sm:py-1.5 sm:text-xs"
         >
           ← 回到我的目标
         </Link>

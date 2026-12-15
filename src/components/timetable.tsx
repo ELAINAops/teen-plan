@@ -28,7 +28,7 @@ import { CalendarView } from "@/components/calendar-view";
 import { useStore } from "@/lib/local/store";
 
 /** 一节课的行高（px），空格子用 h-14，课程块按跨越节数 × 这个高度对齐网格 */
-const ROW_HEIGHT = 56;
+// 行高用 CSS 变量 --row-h 控制：手机端 64px（更大），桌面端 56px
 
 export function Timetable() {
   const { data, courses: courseStore, periods: periodStore, term } = useStore();
@@ -60,6 +60,8 @@ export function Timetable() {
   const [mode, setMode] = useState<"week" | "calendar">("week");
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+
 
   // 点空白处收起右上角菜单
   useEffect(() => {
@@ -101,6 +103,18 @@ export function Timetable() {
 
   const week = termStart && anchorMonday ? weekOfDay(termStart, anchorMonday) : null;
   const labels = useMemo(() => (anchorMonday ? weekDayLabels(anchorMonday) : []), [anchorMonday]);
+  // 手机端表格比屏幕宽（列更宽、字更大），打开时把今天的列滚到中间
+  useEffect(() => {
+    if (mode !== "week") return;
+    const el = tableScrollRef.current;
+    if (!el || window.innerWidth >= 640) return;
+    const todayIndex = labels.findIndex((item) => item.isToday);
+    if (todayIndex < 0) return;
+    const periodWidth = 40;
+    const dayWidth = (el.scrollWidth - periodWidth) / 7;
+    const target = periodWidth + todayIndex * dayWidth + dayWidth / 2 - el.clientWidth / 2;
+    el.scrollLeft = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, target));
+  }, [mode, anchorMonday, labels]);
 
   // 按当前查看的周次过滤：只显示这一周真的会上的课
   const visibleCourses = useMemo(() => {
@@ -425,7 +439,7 @@ export function Timetable() {
       </header>
 
       {mode === "week" && hiddenCount > 0 ? (
-        <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-cyan-700/60 sm:line-clamp-none">
+        <p className="mt-1.5 line-clamp-1 text-[11px] leading-relaxed text-cyan-700/60 sm:line-clamp-none">
           {week !== null && week < 1 ? (
             "开学前，这一周没有课"
           ) : (
@@ -452,12 +466,12 @@ export function Timetable() {
       ) : null}
 
       {mode === "week" ? (
-        <div className="mt-3 overflow-hidden rounded-2xl bg-white/85 ring-1 ring-cyan-200/70 sm:rounded-3xl">
-          <div className="overflow-x-auto">
+        <div className="mt-2 overflow-hidden rounded-2xl bg-white/85 ring-1 ring-cyan-200/70 sm:mt-3 sm:rounded-3xl">
+          <div ref={tableScrollRef} className="overflow-x-auto">
             {/* table-fixed + colgroup：节次列固定宽，其余 7 列平分剩余宽度 */}
-            <table className="w-full table-fixed border-collapse text-sm sm:min-w-[760px]">
+            <table className="w-full min-w-[500px] table-fixed border-collapse text-sm [--row-h:64px] sm:min-w-[760px] sm:[--row-h:56px]">
               <colgroup>
-                <col className="w-[50px] sm:w-[72px]" />
+                <col className="w-[40px] sm:w-[72px]" />
                 {WEEKDAYS.map((day) => (
                   <col key={day.value} />
                 ))}
@@ -465,7 +479,7 @@ export function Timetable() {
 
               <thead>
                 <tr>
-                  <th className="sticky left-0 z-20 border-b border-cyan-100 bg-white px-1 py-2 text-center align-middle">
+                  <th className="sticky left-0 z-20 border-b border-cyan-100 bg-white px-0.5 py-1.5 text-center align-middle sm:px-1 sm:py-2">
                     <span className="block text-[10px] font-medium text-cyan-600/70">
                       {anchorMonday ? `${Number(anchorMonday.slice(5, 7))}月` : ""}
                     </span>
@@ -480,8 +494,8 @@ export function Timetable() {
                         key={day.value}
                         className={
                           todayColumn
-                            ? "border-t-2 border-t-cyan-700 border-r-2 border-r-cyan-700 border-b-2 border-b-cyan-700 border-l-2 border-l-cyan-700 bg-cyan-200/80 px-1 py-2 text-center align-middle"
-                            : "border-b border-l border-cyan-100 px-1 py-2 text-center align-middle"
+                            ? "border-t-2 border-t-cyan-700 border-r-2 border-r-cyan-700 border-b-2 border-b-cyan-700 border-l-2 border-l-cyan-700 bg-cyan-200/80 px-0.5 py-1.5 text-center align-middle sm:px-1 sm:py-2"
+                            : "border-b border-l border-cyan-100 px-0.5 py-1.5 text-center align-middle sm:px-1 sm:py-2"
                         }
                       >
                         <span
@@ -568,28 +582,28 @@ export function Timetable() {
                                 course: block,
                               })
                             }
-                            style={{ height: span * ROW_HEIGHT - 8 }}
+                            style={{ height: `calc(var(--row-h) * ${span} - 8px)` }}
                             className={`flex w-full flex-col overflow-hidden rounded-lg px-1 py-1 text-left transition sm:rounded-xl sm:px-2 sm:py-1.5 ${palette.card} ${
                               todayColumn
                                 ? "ring-2 ring-cyan-600 shadow-[0_8px_22px_rgba(8,145,178,0.28)]"
                                 : ""
                             }`}
                           >
-                            <span className="line-clamp-3 break-words text-[10px] font-semibold leading-[1.15] sm:line-clamp-none sm:text-[13px]">
+                            <span className="line-clamp-3 break-words text-[12px] font-semibold leading-[1.15] sm:line-clamp-none sm:text-[13px]">
                               {block.name}
                             </span>
                             {block.room ? (
-                              <span className={`mt-0.5 line-clamp-2 break-words text-[9px] leading-[1.2] sm:mt-1 sm:line-clamp-none sm:text-[10px] ${palette.sub}`}>
+                              <span className={`mt-0.5 line-clamp-2 break-words text-[10px] leading-[1.2] sm:mt-1 sm:line-clamp-none sm:text-[10px] ${palette.sub}`}>
                                 @{block.room}
                               </span>
                             ) : null}
                             {block.teacher ? (
-                              <span className={`line-clamp-1 break-words text-[9px] leading-[1.2] sm:line-clamp-none sm:text-[10px] ${palette.sub}`}>
+                              <span className={`hidden line-clamp-1 break-words text-[9px] leading-[1.2] sm:mt-1 sm:block sm:text-[10px] ${palette.sub}`}>
                                 {block.teacher}
                               </span>
                             ) : null}
                             {block.weeks ? (
-                              <span className={`mt-0.5 line-clamp-1 text-[9px] leading-[1.2] sm:mt-1 sm:line-clamp-none sm:text-[10px] ${palette.faint}`}>
+                              <span className={`mt-0.5 line-clamp-1 text-[10px] leading-[1.2] sm:mt-1 sm:line-clamp-none sm:text-[10px] ${palette.faint}`}>
                                 {block.weeks}
                               </span>
                             ) : null}
@@ -602,7 +616,7 @@ export function Timetable() {
                       <td
                         key={key}
                         onClick={() => setDraft({ weekday: day.value, period: period.index })}
-                        style={{ height: ROW_HEIGHT }}
+                        style={{ height: "var(--row-h)" }}
                         className={`group cursor-pointer border-t border-cyan-100 p-0 align-middle transition [background-image:radial-gradient(#e3f2f5_1px,transparent_1px)] [background-size:16px_16px] ${
                           todayColumn
                             ? `border-l-2 border-l-cyan-700 border-r-2 border-r-cyan-700 bg-cyan-100/70 ${
