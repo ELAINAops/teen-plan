@@ -42,10 +42,10 @@ export function Splash() {
       const vh = window.innerHeight;
       const mobile = vw < 640;
 
-      const startSize = mobile ? 84 : 96;
-      const endSize = mobile ? 58 : 72;
-      const fontPx = mobile ? 24 : 32;
-      const gap = mobile ? 10 : 14;
+      const startSize = mobile ? 108 : 132;
+      const endSize = mobile ? 76 : 100;
+      const fontPx = mobile ? 30 : 42;
+      const gap = mobile ? 12 : 18;
 
       icon.style.width = `${startSize}px`;
       icon.style.height = `${startSize}px`;
@@ -56,7 +56,7 @@ export function Splash() {
       const textW = text.offsetWidth;
       const textH = text.offsetHeight;
       const totalW = endSize + gap + textW;
-      const offsetY = mobile ? 8 : 14;
+      const offsetY = 0;
       const endIconCx = vw / 2 - totalW / 2 + endSize / 2;
       const endIconCy = vh / 2 - offsetY;
       const endTextLeft = vw / 2 - totalW / 2 + endSize + gap;
@@ -74,7 +74,7 @@ export function Splash() {
       const iconAnim = icon.animate(
         [
           {
-            transform: "translate(-50%, calc(-50% + 44px)) scale(0.78)",
+            transform: "translate(-50%, calc(-50% + 56px)) scale(0.78)",
             opacity: 0,
             offset: 0,
             easing: "cubic-bezier(0.22, 1, 0.36, 1)",
