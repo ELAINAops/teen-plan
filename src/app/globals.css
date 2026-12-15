@@ -15,6 +15,7 @@ html {
 body {
   min-height: 100%;
   background:
+    radial-gradient(60% 40% at 88% 4%, rgba(255, 255, 255, 0.55) 0%, transparent 60%),
     radial-gradient(120% 70% at 50% -10%, #7fdff0 0%, rgba(127, 223, 240, 0.62) 34%, transparent 72%),
     linear-gradient(180deg, #b8edf7 0%, #c9f3f9 45%, #d6f7fb 100%);
   background-attachment: fixed;
@@ -140,6 +141,7 @@ body {
   z-index: 200;
   overflow: hidden;
   background:
+    radial-gradient(60% 40% at 88% 4%, rgba(255, 255, 255, 0.55) 0%, transparent 60%),
     radial-gradient(120% 70% at 50% -10%, #7fdff0 0%, rgba(127, 223, 240, 0.62) 34%, transparent 72%),
     linear-gradient(180deg, #b8edf7 0%, #c9f3f9 45%, #d6f7fb 100%);
   pointer-events: auto;

@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { Brand } from "./brand";
 import { GoalDialog } from "./goal-dialog";
+import { SectionIcon } from "./icons";
 import { useStore } from "@/lib/local/store";
 
 const SECTIONS = [
-  { href: "/courses", label: "课程" },
-  { href: "/plans", label: "计划" },
-  { href: "/memory", label: "忆盒" },
-  { href: "/me", label: "我" },
+  { href: "/courses", label: "课程", icon: "courses" },
+  { href: "/plans", label: "计划", icon: "plans" },
+  { href: "/memory", label: "忆盒", icon: "memory" },
+  { href: "/me", label: "我", icon: "me" },
 ] as const;
 
 export function GoalHome() {
@@ -55,9 +56,20 @@ export function GoalHome() {
                   <Link
                     key={section.href}
                     href={section.href}
-                    className="group flex min-h-[5.75rem] w-full flex-1 items-center justify-center rounded-3xl border border-zinc-200 bg-white px-4 py-5 text-center text-lg font-semibold tracking-wide text-zinc-800 shadow-[0_1px_2px_rgba(24,24,27,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-cyan-300 hover:bg-cyan-50/70 hover:text-cyan-700 hover:shadow-md active:translate-y-0 sm:min-h-24 sm:flex-none sm:rounded-2xl sm:text-lg"
+                    className="group flex min-h-[5.75rem] w-full flex-1 items-center justify-between gap-3 rounded-3xl border border-zinc-200 bg-white px-5 py-4 text-left text-lg font-semibold tracking-wide text-zinc-800 shadow-[0_1px_2px_rgba(24,24,27,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-cyan-300 hover:bg-cyan-50/70 hover:text-cyan-700 hover:shadow-md active:translate-y-0 sm:min-h-24 sm:flex-none sm:rounded-2xl"
                   >
-                    <span className="leading-none">{section.label}</span>
+                    <span className="flex items-center gap-3">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-cyan-50 text-cyan-700 ring-1 ring-cyan-100 transition group-hover:bg-cyan-100">
+                        <SectionIcon name={section.icon} className="size-5" />
+                      </span>
+                      <span className="leading-none">{section.label}</span>
+                    </span>
+                    <span
+                      aria-hidden
+                      className="text-cyan-700/40 transition group-hover:translate-x-0.5 group-hover:text-cyan-700"
+                    >
+                      →
+                    </span>
                   </Link>
                 ))}
               </div>

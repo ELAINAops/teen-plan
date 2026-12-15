@@ -38,7 +38,7 @@ export type FinanceEntry = {
   updatedAt: string;
 };
 
-export type PlanKind = "plan" | "finance";
+export type PlanKind = "plan" | "study" | "travel" | "love" | "finance";
 /** 普通计划再分两种：习惯计划（默认，没有截止日期/勾选框）与目的计划（有截止日期，可打勾完成） */
 export type PlanMode = "habit" | "goal";
 export type PlanStatus = "active" | "done" | "archived";

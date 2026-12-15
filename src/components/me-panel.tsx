@@ -82,7 +82,7 @@ export function MePanel() {
         <h1 className="px-3 text-3xl font-black tracking-tight text-cyan-950 sm:px-0 sm:text-3xl">我</h1>
       </header>
 
-      <section className="mt-4 rounded-2xl border border-cyan-200 bg-white/85 p-4 sm:mt-5 sm:rounded-3xl sm:p-5">
+      <section className="mt-4 rounded-2xl border border-cyan-200 bg-gradient-to-br from-white/95 to-cyan-50/60 p-4 shadow-sm sm:mt-5 sm:rounded-3xl sm:p-5">
         <h2 className="text-sm font-bold text-cyan-950">本机数据</h2>
         {ready ? (
           <>
@@ -92,8 +92,8 @@ export function MePanel() {
                 { label: "计划", value: `${stats.plans} 个` },
                 { label: "忆盒", value: `${stats.memories} 条` },
               ].map((item) => (
-                <div key={item.label} className="flex items-center justify-between gap-3 rounded-2xl bg-cyan-50/70 px-4 py-3.5 sm:block sm:px-3 sm:py-2">
-                  <dt className="text-sm text-cyan-700/70 sm:text-[11px]">{item.label}</dt>
+                <div key={item.label} className="flex items-center justify-between gap-3 rounded-2xl border border-white/80 bg-white/85 px-4 py-3.5 shadow-sm sm:block sm:px-3 sm:py-2">
+                  <dt className="text-sm text-cyan-700/65 sm:text-[11px]">{item.label}</dt>
                   <dd className="text-2xl font-black tabular-nums text-cyan-950 sm:mt-0.5 sm:text-base">{item.value}</dd>
                 </div>
               ))}
@@ -107,7 +107,7 @@ export function MePanel() {
         )}
       </section>
 
-      <section className="mt-3 rounded-2xl border border-cyan-200 bg-white/85 p-4 sm:mt-4 sm:rounded-3xl sm:p-5">
+      <section className="mt-3 rounded-2xl border border-cyan-200 bg-gradient-to-br from-white/95 to-cyan-50/60 p-4 shadow-sm sm:mt-4 sm:rounded-3xl sm:p-5">
         <h2 className="text-sm font-bold text-cyan-950">备份与迁移</h2>
         <p className="mt-1 text-xs leading-relaxed text-cyan-800/70">
           换手机、换浏览器，或者以后装成 APK 之前，先导出一份 JSON；在新设备上导入就能全部搬过去。

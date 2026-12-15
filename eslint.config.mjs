@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Electron 桌面封装：main.cjs 是 CommonJS，renderer 是构建产物
     "desktop/**",
     "release/**",
+    // Android 封装：assets 是构建产物
+    "android/**",
   ]),
 ]);
 

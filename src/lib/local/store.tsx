@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { colorOf, randomColorKey } from "@/lib/course-colors";
+import { isPlanKind } from "@/lib/plan-kinds";
 import { MAX_PERIODS, MIN_PERIODS } from "@/lib/periods";
 import {
   groupByMonth,
@@ -425,8 +426,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     // 排序：习惯计划（默认，含财务报表）在前；目的计划在后，按截止日期从近到远（没有日期的排最后）
     const planList = [...data.plans].sort((a, b) => {
-      const aGoal = a.kind === "plan" && a.mode === "goal" ? 1 : 0;
-      const bGoal = b.kind === "plan" && b.mode === "goal" ? 1 : 0;
+      const aGoal = a.kind !== "finance" && a.mode === "goal" ? 1 : 0;
+      const bGoal = b.kind !== "finance" && b.mode === "goal" ? 1 : 0;
       if (aGoal !== bGoal) return aGoal - bGoal;
       if (aGoal === 1) {
         const ad = a.targetDate?.slice(0, 10) ?? "9999-12-31";
@@ -442,8 +443,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       create: async (input: { title: string; kind?: PlanKind; mode?: PlanMode; targetDate?: string | null }) => {
         const title = input.title.trim().slice(0, 80);
         if (!title) throw new Error("给计划起个名字吧");
-        const kind: PlanKind = input.kind === "finance" ? "finance" : "plan";
-        const mode: PlanMode = kind === "plan" && input.mode === "goal" ? "goal" : "habit";
+        const kind: PlanKind = isPlanKind(input.kind) ? input.kind : "plan";
+        const mode: PlanMode = kind !== "finance" && input.mode === "goal" ? "goal" : "habit";
         let targetDate: string | null = null;
         if (mode === "goal") {
           const date = input.targetDate?.slice(0, 10) ?? "";
@@ -483,7 +484,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toggleDone: async (id: string, done: boolean) => {
         const plan = dataRef.current.plans.find((item) => item.id === id);
         if (!plan) throw new Error("计划不存在");
-        if (plan.kind !== "plan" || plan.mode !== "goal") throw new Error("只有目的计划可以打勾");
+        if (plan.kind === "finance" || plan.mode !== "goal") throw new Error("只有目的计划可以打勾");
         const at = nowISO();
 
         if (done) {
@@ -528,7 +529,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addTask: async (planId: string, input: { title: string; stage: TaskStage; dueDate: string }) => {
         const plan = dataRef.current.plans.find((item) => item.id === planId);
         if (!plan) throw new Error("计划不存在");
-        if (plan.kind !== "plan") throw new Error("只有普通计划可以添加具体计划");
+        if (plan.kind === "finance") throw new Error("财务计划不用添加具体计划");
         const title = clampText(input.title, 80);
         if (!title) throw new Error("给具体计划起个名字吧");
         const stage: TaskStage =

@@ -263,7 +263,7 @@ export function MemoryBrowser() {
             </div>
           </div>
         ) : empty ? (
-          <div className="flex flex-1 flex-col justify-center rounded-2xl border-2 border-cyan-700 bg-white/85 px-4 py-12 text-center sm:rounded-3xl sm:px-6 sm:py-14">
+          <div className="flex flex-1 flex-col justify-center rounded-2xl border-2 border-cyan-700 bg-gradient-to-b from-white/95 to-cyan-50/60 px-4 py-12 text-center shadow-sm sm:rounded-3xl sm:px-6 sm:py-14">
             <div className="mx-auto grid size-16 place-items-center rounded-3xl border border-cyan-100 bg-white text-2xl shadow-sm">
               <span aria-hidden>🎁</span>
             </div>
@@ -291,10 +291,11 @@ export function MemoryBrowser() {
             </div>
           </div>
         ) : (
-          <div className="flex flex-1 flex-col rounded-2xl border-2 border-cyan-700 bg-white/85 p-1.5 sm:rounded-3xl sm:p-3">
+          <div className="flex flex-1 flex-col rounded-2xl border-2 border-cyan-700 bg-gradient-to-b from-white/95 to-cyan-50/60 p-1.5 shadow-sm sm:rounded-3xl sm:p-3">
             {groups.map((group) => (
               <div key={group.key}>
-                <p className="px-3 pb-1.5 pt-3 text-[10.5px] font-extrabold tracking-[0.22em] text-zinc-400">
+                <p className="flex items-center gap-2 px-3 pb-1.5 pt-3 text-[11px] font-bold tracking-[0.14em] text-cyan-700/55">
+                  <span aria-hidden className="size-1.5 rounded-full bg-cyan-600/60" />
                   {group.label}
                 </p>
                 {group.items.map((item) => (

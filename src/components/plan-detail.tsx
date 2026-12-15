@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { FinancePanel } from "@/components/finance-panel";
+import { PlanKindIcon } from "@/components/icons";
 import { PlanSettleActions } from "@/components/plan-settle-actions";
 import { useStore } from "@/lib/local/store";
 import { STATUS_LABELS } from "@/lib/constants";
 import { todayISO } from "@/lib/dates";
 import type { Task, TaskStage } from "@/lib/local/types";
+import { planKindTheme } from "@/lib/plan-kinds";
 
 function day(iso: string | null) {
   return iso ? iso.slice(0, 10).replace(/-/g, "/") : "";
@@ -174,118 +176,194 @@ export function PlanDetail({ planId }: { planId: string }) {
     }
   }
 
+  async function quickAddTask(taskTitle: string) {
+    if (!plan) return;
+    setActionError(null);
+    try {
+      await plans.addTask(plan.id, {
+        title: taskTitle,
+        stage: "start",
+        dueDate: plan.targetDate && plan.targetDate >= today ? plan.targetDate : today,
+      });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "添加失败");
+    }
+  }
+
+  const theme = planKindTheme(plan.kind);
+  const doneCount = tasks.filter((task) => task.done).length;
+  const totalCount = tasks.length;
+  const percent = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
+
   return (
     <div className="mx-auto w-full max-w-2xl">
-      <h1 className="text-3xl font-black tracking-tight text-zinc-900">{plan.title}</h1>
-      <p className="mt-2 text-xs text-zinc-500">
-        {plan.tasks.length} 个任务 · 创建于 {day(plan.createdAt)}
-        {plan.status !== "active" ? ` · ${STATUS_LABELS[plan.status]}` : ""}
-      </p>
+      <div className="relative overflow-hidden rounded-3xl border-2 border-cyan-700 bg-white/85 shadow-sm">
+        <div className={`bg-gradient-to-br px-5 pt-5 pb-5 sm:px-6 sm:pt-6 ${theme.hero}`}>
+          <div className="flex items-start gap-3.5 sm:gap-4">
+            <span
+              className={`grid size-11 shrink-0 place-items-center rounded-2xl ring-1 sm:size-12 ${theme.tile}`}
+            >
+              <PlanKindIcon kind={plan.kind} className="size-5 sm:size-6" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-none text-cyan-800/70">
+                <span className={`rounded-full px-2 py-1 font-semibold ${theme.chip}`}>
+                  {theme.label}
+                </span>
+                {plan.targetDate ? (
+                  <span className="tabular-nums">截止 {day(plan.targetDate)}</span>
+                ) : null}
+                {plan.status !== "active" ? (
+                  <span className="font-semibold">{STATUS_LABELS[plan.status]}</span>
+                ) : null}
+              </div>
+              <h1 className="mt-2 break-words text-2xl leading-tight font-black tracking-tight text-zinc-900 sm:text-3xl">
+                {plan.title}
+              </h1>
+              <p className="mt-1.5 text-[11px] text-cyan-800/60">
+                {totalCount} 个任务 · 创建于 {day(plan.createdAt)}
+              </p>
+            </div>
+          </div>
 
-      <div className="relative mt-6 rounded-3xl border-2 border-cyan-700 bg-white/85 p-6 pb-20">
-        <p className="text-sm text-zinc-500">{plan.description ?? "这个计划还没有写说明。"}</p>
+          {totalCount > 0 ? (
+            <div className="mt-4 flex items-center gap-3">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/70 ring-1 ring-cyan-100">
+                <div
+                  className={`h-full rounded-full transition-all ${theme.bar}`}
+                  style={{ width: `${percent}%` }}
+                />
+              </div>
+              <span className="text-[11px] font-semibold tabular-nums text-cyan-800/70">
+                {doneCount}/{totalCount}
+              </span>
+            </div>
+          ) : null}
+        </div>
 
-        {tasks.length > 0 ? (
-          <ul className="mt-4 space-y-2.5">
-            {tasks.map((task) => {
-              const current = !task.done && task.dueDate !== null && task.dueDate >= today;
-              return (
-                <li
-                  key={task.id}
-                  className={`flex items-center gap-3 rounded-2xl border px-3 py-2.5 transition ${
-                    current
-                      ? "border-cyan-600 bg-cyan-50/70 ring-2 ring-cyan-600 ring-offset-2 ring-offset-white/80 shadow-lg shadow-cyan-700/15"
-                      : "border-cyan-100 bg-white"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    aria-label={task.done ? `取消完成：${task.title}` : `标记完成：${task.title}`}
-                    aria-pressed={task.done}
-                    onClick={() => void toggleTask(task)}
-                    className={`grid size-6 shrink-0 place-items-center rounded-lg border-2 transition ${
-                      task.done
-                        ? "border-cyan-700 bg-cyan-700 text-white"
-                        : "border-cyan-600 bg-white text-transparent hover:border-cyan-700 hover:bg-cyan-50"
+        <div className="px-5 pt-5 pb-20 sm:px-6">
+          <p className="text-sm text-zinc-500">{plan.description ?? "还没有写说明。"}</p>
+
+          {tasks.length > 0 ? (
+            <ul className="mt-4 space-y-2.5">
+              {tasks.map((task) => {
+                const current = !task.done && task.dueDate !== null && task.dueDate >= today;
+                return (
+                  <li
+                    key={task.id}
+                    className={`flex items-center gap-3 rounded-2xl border px-3 py-2.5 transition ${
+                      current
+                        ? "border-cyan-600 bg-cyan-50/70 ring-2 ring-cyan-600 ring-offset-2 ring-offset-white/80 shadow-lg shadow-cyan-700/15"
+                        : "border-cyan-100 bg-white"
                     }`}
                   >
-                    <svg viewBox="0 0 16 16" aria-hidden className="size-4" fill="none">
-                      <path
-                        d="M3.5 8.5 6.5 11.5 12.5 4.5"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </button>
-
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`truncate text-sm font-bold ${
-                        task.done ? "text-zinc-400 line-through" : "text-cyan-950"
+                    <button
+                      type="button"
+                      aria-label={task.done ? `取消完成：${task.title}` : `标记完成：${task.title}`}
+                      aria-pressed={task.done}
+                      onClick={() => void toggleTask(task)}
+                      className={`grid size-6 shrink-0 place-items-center rounded-lg border-2 transition ${
+                        task.done
+                          ? "border-cyan-700 bg-cyan-700 text-white"
+                          : "border-cyan-600 bg-white text-transparent hover:border-cyan-700 hover:bg-cyan-50"
                       }`}
                     >
-                      {task.title}
-                    </p>
-                    <p className="mt-0.5 flex items-center gap-2 text-[11px] text-cyan-700/70">
-                      <span className="rounded-full bg-cyan-100 px-2 py-0.5 font-semibold text-cyan-800">
-                        {stageLabel(task.stage)}
-                      </span>
-                      {task.dueDate ? <span className="tabular-nums">截止 {day(task.dueDate)}</span> : null}
-                    </p>
-                  </div>
+                      <svg viewBox="0 0 16 16" aria-hidden className="size-4" fill="none">
+                        <path
+                          d="M3.5 8.5 6.5 11.5 12.5 4.5"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
 
-                  <button
-                    type="button"
-                    aria-label={`删除具体计划：${task.title}`}
-                    title="删除"
-                    onClick={() => setDeleteTarget(task)}
-                    className="grid size-8 shrink-0 place-items-center rounded-full text-cyan-700/60 transition hover:bg-rose-50 hover:text-rose-600"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden className="size-4" fill="none">
-                      <path
-                        d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="mt-4 rounded-2xl border border-dashed border-cyan-200 bg-cyan-50/40 px-4 py-3 text-xs text-cyan-800/70">
-            还没有具体计划，点右下角的 ＋ 添加一个。
-          </p>
-        )}
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`truncate text-sm font-bold ${
+                          task.done ? "text-zinc-400 line-through" : "text-cyan-950"
+                        }`}
+                      >
+                        {task.title}
+                      </p>
+                      <p className="mt-0.5 flex items-center gap-2 text-[11px] text-cyan-700/70">
+                        <span className="rounded-full bg-cyan-100 px-2 py-0.5 font-semibold text-cyan-800">
+                          {stageLabel(task.stage)}
+                        </span>
+                        {task.dueDate ? (
+                          <span className="tabular-nums">截止 {day(task.dueDate)}</span>
+                        ) : null}
+                      </p>
+                    </div>
 
-        {actionError ? <p className="mt-3 text-xs text-red-500">{actionError}</p> : null}
-
-        {plan.status !== "active" ? (
-          <div className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 text-xs text-emerald-800">
-            <p className="font-semibold">
-              {plan.outcome === "done" ? "这件事做完了" : "先放下了"}
-              {plan.completedAt ? ` · ${day(plan.completedAt)}` : ""} · 已收进忆盒
+                    <button
+                      type="button"
+                      aria-label={`删除具体计划：${task.title}`}
+                      title="删除"
+                      onClick={() => setDeleteTarget(task)}
+                      className="grid size-8 shrink-0 place-items-center rounded-full text-cyan-700/60 transition hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden className="size-4" fill="none">
+                        <path
+                          d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : theme.suggestions.length > 0 ? (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {theme.suggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => void quickAddTask(suggestion)}
+                  className="rounded-full border border-dashed border-cyan-300 bg-white/70 px-3 py-1.5 text-xs font-semibold text-cyan-800 transition hover:border-cyan-500 hover:bg-cyan-50"
+                >
+                  ＋ {suggestion}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-4 rounded-2xl border border-dashed border-cyan-200 bg-cyan-50/40 px-4 py-3 text-xs text-cyan-800/70">
+              还没有具体计划，点右下角的 ＋ 添加一个。
             </p>
-            {memory?.note ? <p className="mt-1 text-emerald-900/70">「{memory.note}」</p> : null}
-            <Link href="/memory" className="mt-2 inline-block font-semibold underline underline-offset-2">
-              去忆盒看看
-            </Link>
-          </div>
-        ) : null}
+          )}
 
-        <button
-          type="button"
-          aria-label="添加具体计划"
-          onClick={() => setOpen(true)}
-          className="absolute right-4 bottom-4 grid size-10 place-items-center rounded-full border-2 border-cyan-700 bg-white text-2xl leading-none font-light text-cyan-700 transition hover:bg-cyan-50"
-        >
-          +
-        </button>
+          {actionError ? <p className="mt-3 text-xs text-red-500">{actionError}</p> : null}
+
+          {plan.status !== "active" ? (
+            <div className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 text-xs text-emerald-800">
+              <p className="font-semibold">
+                {plan.outcome === "done" ? "这件事做完了" : "先放下了"}
+                {plan.completedAt ? ` · ${day(plan.completedAt)}` : ""} · 已收进忆盒
+              </p>
+              {memory?.note ? <p className="mt-1 text-emerald-900/70">「{memory.note}」</p> : null}
+              <Link
+                href="/memory"
+                className="mt-2 inline-block font-semibold underline underline-offset-2"
+              >
+                去忆盒看看
+              </Link>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            aria-label="添加具体计划"
+            onClick={() => setOpen(true)}
+            className="absolute right-4 bottom-4 grid size-10 place-items-center rounded-full border-2 border-cyan-700 bg-white text-2xl leading-none font-light text-cyan-700 transition hover:bg-cyan-50"
+          >
+            +
+          </button>
+        </div>
       </div>
 
       <PlanSettleActions planId={plan.id} />
