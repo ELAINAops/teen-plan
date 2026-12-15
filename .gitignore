@@ -50,3 +50,8 @@ next-env.d.ts
 
 # 从旧 SQLite 导出的个人恢复备份（含个人课表，不提交）
 旧数据恢复备份.json
+
+# Electron 桌面封装
+/desktop/node_modules/
+/desktop/renderer/
+/release/

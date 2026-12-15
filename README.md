@@ -30,6 +30,22 @@ npm run preview    # 起一个本地静态服务器：http://127.0.0.1:3100
 `out/` 里是纯静态文件，路由为 `/`、`/courses`、`/plans`、`/plan`、`/memory`、`/me`。
 部署和 APK 打包的完整说明见 [DEPLOY.md](./DEPLOY.md)。
 
+### Windows 桌面版（Electron exe）
+
+`desktop/` 是一个 Electron 外壳，把 `out/` 通过自定义协议 `teenplan://app` 装进窗口（这样 IndexedDB 的源在每次启动都一样，数据不会丢）。
+
+```bash
+npm run build                       # 先构建静态站点
+cd desktop
+npm install                         # 首次需要联网下载 Electron（国内可设 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/）
+npm run start                       # 直接运行（开发预览）
+npm run package                     # 打包：根目录 release/TEEN PLAN-win32-x64/TEEN PLAN.exe
+```
+
+- 运行 `npm run package` 会先把 `out/` 复制到 `desktop/renderer/`，再用 `@electron/packager` 生成绿色版文件夹；整个 `release/TEEN PLAN-win32-x64` 拷到别的 Windows 电脑就能双击 `TEEN PLAN.exe`。
+- 用户数据（IndexedDB）存在 `%APPDATA%\teen-plan-desktop`，卸载/换电脑前在应用内「我 → 导出备份」。
+- 可用环境变量：`TEENPLAN_CAPTURE=<png路径>`（启动后截图并退出，用于自动化验证）、`TEENPLAN_ROUTE=/courses`（指定启动路由）、`TEENPLAN_USER_DATA=<目录>`（隔离数据目录）。
+
 ## 数据存在哪
 
 - 主存储：**IndexedDB**，数据库 `teen-plan`，对象仓库 `state`，键 `app`（`src/lib/local/storage.ts`）。

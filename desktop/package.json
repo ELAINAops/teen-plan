@@ -1,0 +1,16 @@
+{
+  "name": "teen-plan-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "TEEN PLAN 桌面版（Electron 外壳，打包静态站点 out/）",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "prepare:renderer": "node scripts/prepare.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.7.0"
+  }
+}
