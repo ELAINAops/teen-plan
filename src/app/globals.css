@@ -130,3 +130,53 @@ body {
     display: none;
   }
 }
+
+/* ============================================================
+   初次打开时的启动动画（由 src/components/splash.tsx 驱动）
+   ============================================================ */
+.splash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 70% at 50% -10%, #7fdff0 0%, rgba(127, 223, 240, 0.62) 34%, transparent 72%),
+    linear-gradient(180deg, #b8edf7 0%, #c9f3f9 45%, #d6f7fb 100%);
+  pointer-events: auto;
+}
+
+.splash-icon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 92px;
+  height: 92px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  background: #0891b2;
+  color: #fff;
+  font-size: 34px;
+  line-height: 1;
+  box-shadow: 0 18px 40px rgba(8, 145, 178, 0.28);
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.splash-text {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #18181b;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-overlay {
+    display: none;
+  }
+}

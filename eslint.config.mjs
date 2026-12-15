@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Electron 桌面封装：main.cjs 是 CommonJS，renderer 是构建产物
+    "desktop/**",
+    "release/**",
   ]),
 ]);
 

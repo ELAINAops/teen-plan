@@ -180,12 +180,14 @@ function createWindow() {
             console.log("PROBE", JSON.stringify({ before, now }));
             fs.appendFileSync(`${capturePath}.probe.txt`, `${JSON.stringify({ before, now })}\n`);
           }
-          // 等页面从骨架切到真实内容，最多等 8 秒
-          for (let i = 0; i < 40; i += 1) {
+          // 等页面从骨架切到真实内容、且启动动画结束，最多等 12 秒
+          let sawSplash = false;
+          for (let i = 0; i < 60; i += 1) {
             const state = await win.webContents.executeJavaScript(
-              "({ loading: document.body.innerText.includes('正在准备') || document.body.innerText.includes('加载中') })",
+              "({ loading: document.body.innerText.includes('正在准备') || document.body.innerText.includes('加载中'), splash: !!document.querySelector('[data-splash]') })",
             );
-            if (!state.loading) break;
+            if (state.splash) sawSplash = true;
+            if (!state.loading && !state.splash) break;
             await new Promise((resolve) => setTimeout(resolve, 200));
           }
           const image = await win.webContents.capturePage();
@@ -193,7 +195,7 @@ function createWindow() {
           const info = await win.webContents.executeJavaScript(
             "({ title: document.title, path: location.pathname, text: document.body.innerText.length, preview: document.body.innerText.slice(0, 80) })",
           );
-          console.log("CAPTURE_OK", JSON.stringify({ path: capturePath, size: image.getSize(), ...info }));
+          console.log("CAPTURE_OK", JSON.stringify({ path: capturePath, size: image.getSize(), sawSplash, ...info }));
         } catch (error) {
           console.error("CAPTURE_FAILED", error);
           process.exitCode = 1;
