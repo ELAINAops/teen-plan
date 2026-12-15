@@ -151,16 +151,16 @@ body {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 132px;
-  height: 132px;
+  width: 176px;
+  height: 176px;
   display: grid;
   place-items: center;
-  border-radius: 29px;
+  border-radius: 39px;
   background: #0891b2;
   color: #fff;
-  font-size: 47px;
+  font-size: 63px;
   line-height: 1;
-  box-shadow: 0 22px 48px rgba(8, 145, 178, 0.28);
+  box-shadow: 0 28px 60px rgba(8, 145, 178, 0.3);
   transform: translate(-50%, -50%);
   will-change: transform, opacity;
 }
