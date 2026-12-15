@@ -156,7 +156,7 @@ type StoreValue = {
   memory: {
     list: MemoryItem[];
     payload: (year: number) => MemoryPayload;
-    create: (input: { title: string; note?: string; mood?: Mood | null }) => Promise<MemoryItem>;
+    create: (input: { title: string; note?: string; photo?: string | null; mood?: Mood | null }) => Promise<MemoryItem>;
     update: (id: string, input: { note?: string | null; mood?: Mood | null }) => Promise<MemoryItem>;
     remove: (id: string) => Promise<void>;
   };
@@ -498,6 +498,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             progressTotal: plan.tasks.length,
             note: null,
             mood: null,
+            photo: null,
             occurredAt: at,
           };
           commit((current) => ({
@@ -607,6 +608,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           progressTotal: plan.tasks.length,
           note: input.note?.trim() ? input.note.trim().slice(0, 140) : null,
           mood: input.mood ?? null,
+          photo: null,
           occurredAt: at,
         };
 
@@ -712,7 +714,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           groups,
         };
       },
-      create: async (input: { title: string; note?: string; mood?: Mood | null }) => {
+      create: async (input: { title: string; note?: string; photo?: string | null; mood?: Mood | null }) => {
         const title = input.title.trim().slice(0, 80);
         if (!title) throw new Error("写一句这是什么");
         const item: MemoryItem = {
@@ -724,6 +726,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           progressTotal: 0,
           note: input.note?.trim() ? input.note.trim().slice(0, 140) : null,
           mood: input.mood ?? null,
+          photo: typeof input.photo === "string" && input.photo.length > 0 ? input.photo : null,
           occurredAt: nowISO(),
         };
         commit((current) => ({ ...current, memories: [item, ...current.memories] }));

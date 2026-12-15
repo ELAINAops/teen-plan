@@ -80,7 +80,12 @@ function normalize(data: Partial<AppData> | null | undefined): AppData {
           entries: Array.isArray(plan.entries) ? plan.entries : [],
         }))
       : [],
-    memories: Array.isArray(data.memories) ? data.memories : [],
+    memories: Array.isArray(data.memories)
+      ? data.memories.map((memory) => ({
+          ...memory,
+          photo: typeof memory.photo === "string" && memory.photo.length > 0 ? memory.photo : null,
+        }))
+      : [],
   };
 }
 

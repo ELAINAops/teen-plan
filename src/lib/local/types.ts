@@ -75,6 +75,8 @@ export type MemoryItem = {
   progressTotal: number;
   note: string | null;
   mood: Mood | null;
+  /** 回忆照片（压缩后的 JPEG data URL）；没有就是 null */
+  photo: string | null;
   occurredAt: string;
 };
 

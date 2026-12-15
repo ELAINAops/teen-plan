@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MOOD_LABELS, MOODS, type Mood } from "@/lib/constants";
 import { dayLabel } from "@/lib/memory";
+import { fileToPhotoDataUrl } from "@/lib/photo";
 import { useStore } from "@/lib/local/store";
 import type { MemoryItem } from "@/lib/local/types";
 
@@ -88,6 +89,17 @@ function MemoryRow({
               {dropped ? "先放下了" : free ? "自己写的" : "做完啦"} · 点开可以留一句话
             </span>
           )}
+          {item.photo ? (
+            <span className="mt-2 block">
+              {/* 本地 data URL，不需要 next/image 优化 */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={item.photo}
+                alt=""
+                className="h-16 w-16 rounded-xl border border-cyan-100 object-cover"
+              />
+            </span>
+          ) : null}
         </span>
 
         <span className="shrink-0 text-right text-[11px] leading-relaxed text-zinc-400">
@@ -98,6 +110,14 @@ function MemoryRow({
 
       {expanded ? (
         <div className="px-3 pb-4 pl-10">
+          {item.photo ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={item.photo}
+              alt=""
+              className="mb-3 max-h-72 w-full max-w-md rounded-2xl border border-cyan-100 object-cover"
+            />
+          ) : null}
           <label
             htmlFor={`note-${item.id}`}
             className="block text-[11px] font-semibold tracking-wide text-zinc-400"
@@ -183,6 +203,9 @@ export function MemoryBrowser() {
   const [compose, setCompose] = useState(false);
   const [title, setTitle] = useState("");
   const [composeNote, setComposeNote] = useState("");
+  const [composePhoto, setComposePhoto] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -196,20 +219,45 @@ export function MemoryBrowser() {
   async function createMemory(event: React.FormEvent) {
     event.preventDefault();
     const name = title.trim();
-    if (!name || saving) return;
+    if (!name || saving || photoBusy) return;
     setSaving(true);
     setError(null);
     try {
-      await memory.create({ title: name, note: composeNote.trim() || undefined });
+      await memory.create({
+        title: name,
+        note: composeNote.trim() || undefined,
+        photo: composePhoto,
+      });
       setCompose(false);
       setTitle("");
       setComposeNote("");
+      setComposePhoto(null);
       setYear(now.getFullYear());
     } catch (err) {
       setError(err instanceof Error ? err.message : "没写进去，再试一次");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function pickPhoto(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setPhotoBusy(true);
+    try {
+      setComposePhoto(await fileToPhotoDataUrl(file));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "这张图片处理不了");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  function closeCompose() {
+    if (saving) return;
+    setCompose(false);
+    setComposePhoto(null);
+    setError(null);
   }
 
   return (
@@ -336,12 +384,12 @@ export function MemoryBrowser() {
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-cyan-950/30 p-4 backdrop-blur-sm sm:items-center"
           onClick={(event) => {
-            if (event.target === event.currentTarget && !saving) setCompose(false);
+            if (event.target === event.currentTarget) closeCompose();
           }}
         >
           <form
             onSubmit={createMemory}
-            className="w-full max-w-md rounded-3xl border border-cyan-100 bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-cyan-100 bg-white p-6 shadow-xl"
           >
             <h2 className="text-lg font-bold text-zinc-900">写一条回忆</h2>
             <p className="mt-1 text-xs text-zinc-500">不挂在任何计划上，只属于你自己。</p>
@@ -371,12 +419,66 @@ export function MemoryBrowser() {
               className="mt-1.5 w-full resize-none rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-800 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-200"
             />
 
+            <div className="mt-3">
+              <p className="text-xs font-medium text-zinc-600">照片（可以不传）</p>
+              {composePhoto ? (
+                <div className="relative mt-1.5 inline-block">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={composePhoto}
+                    alt="选好的照片"
+                    className="h-28 w-28 rounded-2xl border border-cyan-100 object-cover"
+                  />
+                  <button
+                    type="button"
+                    aria-label="移除照片"
+                    onClick={() => {
+                      setComposePhoto(null);
+                      if (photoInputRef.current) photoInputRef.current.value = "";
+                    }}
+                    className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-white text-sm font-bold text-rose-500 shadow ring-1 ring-rose-100 transition hover:bg-rose-50"
+                  >
+                    ×
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  disabled={photoBusy}
+                  className="mt-1.5 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-cyan-300 bg-cyan-50/40 px-3 py-3 text-sm font-semibold text-cyan-800 transition hover:border-cyan-500 hover:bg-cyan-50 disabled:opacity-60"
+                >
+                  {photoBusy ? "正在处理照片…" : "＋ 上传照片"}
+                </button>
+              )}
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(event) => {
+                  void pickPhoto(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+              {composePhoto ? (
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  disabled={photoBusy}
+                  className="mt-1.5 text-xs font-semibold text-cyan-700 underline underline-offset-2 disabled:opacity-60"
+                >
+                  {photoBusy ? "正在处理照片…" : "换一张"}
+                </button>
+              ) : null}
+            </div>
+
             {error ? <p className="mt-2 text-xs text-red-500">{error}</p> : null}
 
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setCompose(false)}
+                onClick={closeCompose}
                 disabled={saving}
                 className="rounded-full px-4 py-2 text-sm font-medium text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-60"
               >
@@ -384,7 +486,7 @@ export function MemoryBrowser() {
               </button>
               <button
                 type="submit"
-                disabled={saving || !title.trim()}
+                disabled={saving || photoBusy || !title.trim()}
                 className="rounded-full bg-cyan-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-cyan-800 disabled:opacity-60"
               >
                 {saving ? "放进去…" : "放进盒子"}
